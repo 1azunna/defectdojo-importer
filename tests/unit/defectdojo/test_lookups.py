@@ -61,6 +61,113 @@ class TestHelpers:
 
         assert [r["id"] for r in results] == [1, 2]
         assert mock_http_client.request.call_count == 2
+        mock_http_client.logger.warning.assert_called_once()
+
+    def test_fetch_all_results_resolves_relative_next(self, mock_http_client):
+        url = BASE + "/api/v2/things/"
+        set_pages(
+            mock_http_client,
+            page([{"id": 1}], "/api/v2/things/?offset=25"),
+            page([{"id": 2}], "?offset=50"),
+            page([{"id": 3}]),
+        )
+
+        results = fetch_all_results(mock_http_client, url, {})
+
+        assert [r["id"] for r in results] == [1, 2, 3]
+        calls = mock_http_client.request.call_args_list
+        assert calls[1].args == ("GET", url + "?offset=25")
+        assert calls[2].args == ("GET", url + "?offset=50")
+
+    @pytest.mark.parametrize(
+        "next_url",
+        [
+            "https://evil.example.net/api/v2/things/?offset=25",
+            "//evil.example.net/api/v2/things/?offset=25",
+            "https://example.com:8443/api/v2/things/?offset=25",
+            "http://example.com:80/api/v2/things/?offset=25",
+        ],
+    )
+    def test_fetch_all_results_rejects_cross_origin_next(
+        self, mock_http_client, next_url
+    ):
+        set_pages(mock_http_client, page([{"id": 1}], next_url))
+
+        with pytest.raises(DefectDojoApiError):
+            fetch_all_results(mock_http_client, BASE + "/api/v2/things/", {})
+        assert mock_http_client.request.call_count == 1
+
+    def test_fetch_all_results_upgrades_scheme_downgrade(self, mock_http_client):
+        url = BASE + "/api/v2/things/"
+        set_pages(
+            mock_http_client,
+            page([{"id": 1}], "http://example.com/api/v2/things/?offset=25"),
+            page([{"id": 2}]),
+        )
+
+        results = fetch_all_results(mock_http_client, url, {})
+
+        assert [r["id"] for r in results] == [1, 2]
+        assert mock_http_client.request.call_args_list[1].args == (
+            "GET",
+            url + "?offset=25",
+        )
+
+    def test_fetch_all_results_accepts_explicit_default_port(self, mock_http_client):
+        url = BASE + "/api/v2/things/"
+        set_pages(
+            mock_http_client,
+            page([{"id": 1}], "https://example.com:443/api/v2/things/?offset=25"),
+            page([{"id": 2}]),
+        )
+
+        assert [r["id"] for r in fetch_all_results(mock_http_client, url, {})] == [1, 2]
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            json.dumps([{"id": 1}]),
+            json.dumps({"count": 0}),
+            json.dumps({"results": None}),
+            json.dumps({"detail": "Not found."}),
+        ],
+    )
+    def test_fetch_all_results_rejects_malformed_page(self, mock_http_client, body):
+        set_pages(mock_http_client, body)
+
+        with pytest.raises(DefectDojoApiError):
+            fetch_all_results(mock_http_client, BASE + "/api/v2/things/", {})
+
+    def test_fetch_all_results_rejects_malformed_later_page(self, mock_http_client):
+        set_pages(
+            mock_http_client,
+            page([{"id": 1}], BASE + "/api/v2/things/?offset=25"),
+            json.dumps({"oops": True}),
+        )
+
+        with pytest.raises(DefectDojoApiError):
+            fetch_all_results(mock_http_client, BASE + "/api/v2/things/", {})
+
+    def test_fetch_all_results_stops_at_page_cap(self, mock_http_client, mocker):
+        mocker.patch("defectdojo.lookups.MAX_PAGES", 3)
+        url = BASE + "/api/v2/things/"
+        set_pages(
+            mock_http_client,
+            *(page([{"id": i}], f"{url}?offset={i * 25}") for i in range(1, 10)),
+        )
+
+        results = fetch_all_results(mock_http_client, url, {})
+
+        assert [r["id"] for r in results] == [1, 2, 3]
+        assert mock_http_client.request.call_count == 3
+        mock_http_client.logger.warning.assert_called_once()
+
+    def test_lookup_with_malformed_response_does_not_create(self, mock_http_client):
+        set_pages(mock_http_client, json.dumps({"detail": "Not found."}))
+
+        with pytest.raises(DefectDojoApiError):
+            Products(mock_http_client).get_or_create(Product("Juice Shop", 1))
+        assert mock_http_client.request.call_count == 1
 
     def test_select_exact_warns_and_picks_highest_id_on_ties(self, mock_http_client):
         logger = mock_http_client.logger

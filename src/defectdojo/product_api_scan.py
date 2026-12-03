@@ -1,6 +1,7 @@
 import json
 from http_client import HttpClient
 from models.api_scan_configuration import ApiScanConfig
+from .lookups import fetch_all_results, select_exact
 
 
 class ProductApiScan:
@@ -11,29 +12,30 @@ class ProductApiScan:
 
     def get(self, api_scan_config: ApiScanConfig) -> int | None:
         """Fetch an api scan configuration by product id."""
-        response = self.client.request("GET", self.endpoint, params=api_scan_config.to_dict())
+        criteria = api_scan_config.to_dict()
         try:
-            api_scan_data = json.loads(response)
-            count = api_scan_data["count"]
+            results = fetch_all_results(self.client, self.endpoint, params=criteria)
         except Exception as err:
             self.logger.error(
                 f"An error occured while getting api scan configuration for product ID {api_scan_config.product}.",
                 exc_info=True,
             )
             raise err
-        if count < 1:
+        result = select_exact(results, criteria, self.logger, "API scan configuration")
+        if result is None:
             self.logger.warning(
                 f"API scan configuration not found for product ID {api_scan_config.product}.",
             )
             return None
-        result = max(api_scan_data["results"], key=lambda ev: ev["id"])
         api_scan_id = result["id"]
         self.logger.info(f"API scan configuration, id: {api_scan_id}")
         return api_scan_id
 
     def create(self, api_scan_config: ApiScanConfig) -> int:
         """Create an api scan configuration for a product."""
-        response = self.client.request("POST", self.endpoint, data=api_scan_config.to_json())
+        response = self.client.request(
+            "POST", self.endpoint, data=api_scan_config.to_json()
+        )
         try:
             api_scan_data = json.loads(response)
             api_scan_id = api_scan_data["id"]

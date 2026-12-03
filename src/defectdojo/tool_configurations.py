@@ -1,5 +1,5 @@
-import json
 from http_client import HttpClient
+from .lookups import fetch_all_results, select_exact
 
 
 class ToolConfigurations:
@@ -12,20 +12,22 @@ class ToolConfigurations:
     def get(self, name: str) -> int | None:
         """Fetch tool configuration details by name."""
 
-        response = self.client.request("GET", self.endpoint, params={"name": name})
         try:
-            tool_config_data = json.loads(response)
-            count = tool_config_data["count"]
+            results = fetch_all_results(
+                self.client, self.endpoint, params={"name": name}
+            )
         except Exception as err:
             self.logger.error(
                 f"An error occured while getting tool configuration details for {name}.",
                 exc_info=True,
             )
             raise err
-        if count < 1:
+        result = select_exact(
+            results, {"name": name}, self.logger, "tool configuration"
+        )
+        if result is None:
             self.logger.warning("Tool configuration %s not found", name)
             return None
-        result = max(tool_config_data["results"], key=lambda ev: ev["id"])
         tool_config_id = result["id"]
         self.logger.info("Tool configuration found, id: %s", tool_config_id)
         return tool_config_id

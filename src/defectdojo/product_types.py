@@ -1,6 +1,7 @@
 import json
 from http_client import HttpClient
 from models.product import ProductType
+from .lookups import fetch_all_results, select_exact
 
 
 class ProductTypes:
@@ -12,27 +13,31 @@ class ProductTypes:
 
     def get(self, product_type: ProductType) -> int | None:
         """Fetch a product type by name."""
-        response = self.client.request("GET", self.endpoint, params={"name": product_type.name})
         try:
-            product_type_data = json.loads(response)
-            count = product_type_data["count"]
+            results = fetch_all_results(
+                self.client, self.endpoint, params={"name": product_type.name}
+            )
         except Exception as err:
             self.logger.error(
                 f"An error occured while getting product type for name {product_type.name}.",
                 exc_info=True,
             )
             raise err
-        if count < 1:
+        result = select_exact(
+            results, {"name": product_type.name}, self.logger, "product type"
+        )
+        if result is None:
             self.logger.warning(f"Product type not found for name {product_type.name}")
             return None
-        result = max(product_type_data["results"], key=lambda ev: ev["id"])
         product_type_id = result["id"]
         self.logger.info(f"Product type found, id: {product_type_id}")
         return product_type_id
 
     def create(self, product_type: ProductType) -> int:
         """Create a product type."""
-        response = self.client.request("POST", self.endpoint, data=product_type.to_json())
+        response = self.client.request(
+            "POST", self.endpoint, data=product_type.to_json()
+        )
         try:
             product_type_data = json.loads(response)
             product_type_id = product_type_data["id"]

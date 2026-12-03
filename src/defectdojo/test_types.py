@@ -3,6 +3,7 @@
 import json
 from models.tests import TestType
 from http_client import HttpClient
+from .lookups import fetch_all_results, select_exact
 
 
 class TestTypes:
@@ -14,19 +15,22 @@ class TestTypes:
     def get(self, test_type: TestType) -> int | None:
         """Get a test type."""
 
-        response = self.client.request("GET", self.endpoint, params={"name": test_type.name})
         try:
-            test_type_data = json.loads(response)
-            count = test_type_data["count"]
+            results = fetch_all_results(
+                self.client, self.endpoint, params={"name": test_type.name}
+            )
         except Exception as err:
             self.logger.error(
-                f"An error occured while getting test type {test_type.name}.", exc_info=True
+                f"An error occured while getting test type {test_type.name}.",
+                exc_info=True,
             )
             raise err
-        if count < 1:
+        result = select_exact(
+            results, {"name": test_type.name}, self.logger, "test type"
+        )
+        if result is None:
             self.logger.warning(f"Test type {test_type.name} not found")
             return None
-        result = max(test_type_data["results"], key=lambda ev: ev["id"])
         test_type_id = result["id"]
         self.logger.info(f"Test type found, id: {test_type_id}")
         return test_type_id
@@ -39,7 +43,8 @@ class TestTypes:
             test_type_id = test_type_data["id"]
         except Exception as err:
             self.logger.error(
-                f"An error occured while creating test type {test_type.name}.", exc_info=True
+                f"An error occured while creating test type {test_type.name}.",
+                exc_info=True,
             )
             raise err
         self.logger.info(f"Test type successfully created, id: {test_type_id}")

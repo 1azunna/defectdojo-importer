@@ -1,6 +1,7 @@
 import json
 from http_client import HttpClient
 from models.engagement import Engagement
+from .lookups import fetch_all_results, select_exact
 
 
 class Engagements:
@@ -12,28 +13,28 @@ class Engagements:
 
     def get(self, engagement: Engagement) -> int | None:
         """Fetch an engagement by name."""
-        response = self.client.request(
-            "GET",
-            self.endpoint,
-            params={
-                "name": engagement.name,
-                "product": engagement.product,
-                "status": engagement.status.value,
-            },
-        )
         try:
-            engagement_data = json.loads(response)
-            count = engagement_data["count"]
+            results = fetch_all_results(
+                self.client,
+                self.endpoint,
+                params={
+                    "name": engagement.name,
+                    "product": engagement.product,
+                    "status": engagement.status.value,
+                },
+            )
         except Exception as err:
             self.logger.error(
                 f"An error occured while getting engagement for name {engagement.name}.",
                 exc_info=True,
             )
             raise err
-        if count < 1:
+        result = select_exact(
+            results, {"name": engagement.name}, self.logger, "engagement"
+        )
+        if result is None:
             self.logger.warning(f"Engagement not found for name {engagement.name}.")
             return None
-        result = max(engagement_data["results"], key=lambda ev: ev["id"])
         engagement_id = result["id"]
         self.logger.info(f"Engagement found, id: {engagement_id}")
         return engagement_id

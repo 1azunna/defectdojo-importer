@@ -1,0 +1,99 @@
+import json
+import pytest
+from requests.exceptions import HTTPError
+from defectdojo.scans import Scans
+from models.scan import Scan
+
+
+class TestScans:
+    def _make_scan(self) -> Scan:
+        return Scan(
+            scan_type="Trivy Scan",
+            product_name="Test Product",
+            test_title="Test Title",
+            engagement=10,
+            engagement_name="CI/CD",
+        )
+
+    def test_upload_success_parses_and_logs_summary(self, mock_http_client):
+        payload = {
+            "test_id": 42,
+            "engagement_id": 10,
+            "product_id": 5,
+            "statistics": {"after": {"total": 3}},
+        }
+        mock_http_client.request.return_value = json.dumps(payload)
+        scans = Scans(mock_http_client)
+
+        result = scans.upload(self._make_scan(), files=[])
+
+        assert result == payload
+        mock_http_client.logger.info.assert_called_once()
+        log_msg = (
+            mock_http_client.logger.info.call_args[0][0]
+            % mock_http_client.logger.info.call_args[0][1:]
+        )
+        assert "test_id=42" in log_msg
+        assert "engagement_id=10" in log_msg
+        assert "product_id=5" in log_msg
+        assert "statistics=" in log_msg
+
+    def test_upload_success_without_statistics(self, mock_http_client):
+        payload = {"test": 99, "engagement": 11, "product": 7}
+        mock_http_client.request.return_value = json.dumps(payload)
+        scans = Scans(mock_http_client)
+
+        result = scans.upload(self._make_scan(), files=[])
+
+        assert result == payload
+        log_msg = (
+            mock_http_client.logger.info.call_args[0][0]
+            % mock_http_client.logger.info.call_args[0][1:]
+        )
+        assert "test_id=99" in log_msg
+        assert "engagement_id=11" in log_msg
+        assert "product_id=7" in log_msg
+        assert "statistics=" not in log_msg
+
+    def test_reupload_success_parses_and_logs_summary(self, mock_http_client):
+        payload = {
+            "test_id": 77,
+            "engagement_id": 12,
+            "product_id": 8,
+            "statistics": {"delta": {"created": 1}},
+        }
+        mock_http_client.request.return_value = json.dumps(payload)
+        scans = Scans(mock_http_client)
+
+        result = scans.reupload(self._make_scan(), files=[])
+
+        assert result == payload
+        log_msg = (
+            mock_http_client.logger.info.call_args[0][0]
+            % mock_http_client.logger.info.call_args[0][1:]
+        )
+        assert "re-imported successfully" in log_msg
+        assert "test_id=77" in log_msg
+        assert "engagement_id=12" in log_msg
+        assert "product_id=8" in log_msg
+
+    def test_upload_propagates_http_error(self, mock_http_client):
+        mock_http_client.request.side_effect = HTTPError("Upload failed (413)")
+        scans = Scans(mock_http_client)
+
+        with pytest.raises(HTTPError, match="Upload failed \\(413\\)"):
+            scans.upload(self._make_scan(), files=[])
+
+    def test_reupload_propagates_http_error(self, mock_http_client):
+        mock_http_client.request.side_effect = HTTPError("Authentication failed (401)")
+        scans = Scans(mock_http_client)
+
+        with pytest.raises(HTTPError, match="Authentication failed \\(401\\)"):
+            scans.reupload(self._make_scan(), files=[])
+
+    def test_upload_invalid_json_raises_value_error(self, mock_http_client):
+        mock_http_client.request.return_value = "not-json"
+        scans = Scans(mock_http_client)
+
+        with pytest.raises(ValueError, match="Invalid JSON response"):
+            scans.upload(self._make_scan(), files=[])

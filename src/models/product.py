@@ -1,6 +1,9 @@
 import json
 from dataclasses import dataclass, field, asdict
 
+# Valid Product.platform slugs (Product.platform is a slug FK in DefectDojo Pro).
+VALID_PRODUCT_PLATFORMS = ("web service", "web", "mobile", "desktop", "iot")
+
 
 @dataclass
 class Product:

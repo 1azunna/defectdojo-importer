@@ -4,9 +4,43 @@ from config import env_config
 from models.config import Config
 from models.common import SeverityLevel, ReimportConditions
 from models.exceptions import ConfigurationError
+from models.product import VALID_PRODUCT_PLATFORMS
 from common.utils import get_branch_tag, get_build_id, get_commit_hash, get_scm_uri
 
 logger = logging.getLogger("defectdojo_importer")
+
+
+_TRUE_VALUES = {"true", "1", "yes", "y", "on"}
+_FALSE_VALUES = {"false", "0", "no", "n", "off"}
+
+
+def parse_optional_bool(value, name: str) -> bool | None:
+    """Parse a bool from CLI/env input. Returns None when the value is unset."""
+    if value is None or isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if text == "":
+        return None
+    if text in _TRUE_VALUES:
+        return True
+    if text in _FALSE_VALUES:
+        return False
+    raise ConfigurationError(
+        f"Invalid boolean value for {name}: '{value}'. Use true or false."
+    )
+
+
+def validate_product_platform(platform) -> str | None:
+    """Validate the product platform against DefectDojo's allowed platform slugs."""
+    if platform is None or str(platform).strip() == "":
+        return None
+    normalized = str(platform).strip().lower()
+    if normalized not in VALID_PRODUCT_PLATFORMS:
+        allowed = ", ".join(f"'{p}'" for p in VALID_PRODUCT_PLATFORMS)
+        raise ConfigurationError(
+            f"Invalid product platform '{platform}'. Allowed values are: {allowed}."
+        )
+    return normalized
 
 
 def validate_config(args: Namespace) -> Config:
@@ -32,7 +66,9 @@ def validate_config(args: Namespace) -> Config:
         product_type_name=str(merged_config.get("product_type_name")),
         engagement_name=merged_config.get("engagement_name", "CI/CD Engagement"),
         critical_product=bool(merged_config.get("critical_product")),
-        product_platform=merged_config.get("product_platform"),
+        product_platform=validate_product_platform(
+            merged_config.get("product_platform")
+        ),
         test_name=merged_config.get("test_name"),
         test_type_name=str(merged_config.get("test_type_name")),
         tool_configuration_name=merged_config.get("tool_configuration_name"),
@@ -41,13 +77,18 @@ def validate_config(args: Namespace) -> Config:
         dynamic_tool=bool(merged_config.get("dynamic_tool")),
         minimum_severity=SeverityLevel(merged_config.get("minimum_severity", "Info")),
         push_to_jira=bool(merged_config.get("push_to_jira")),
-        close_old_findings=merged_config.get("close_old_findings", True),
+        close_old_findings=parse_optional_bool(
+            merged_config.get("close_old_findings", True), "close_old_findings"
+        )
+        is not False,
         build_id=merged_config.get("build_id", get_build_id()),
         commit_hash=merged_config.get("commit_hash", get_commit_hash()),
         branch_tag=merged_config.get("branch_tag", get_branch_tag()),
         scm_uri=merged_config.get("scm_uri", get_scm_uri()),
         reimport=bool(merged_config.get("reimport")),
-        reimport_condition=ReimportConditions(merged_config.get("reimport_condition", "default")),
+        reimport_condition=ReimportConditions(
+            merged_config.get("reimport_condition", "default")
+        ),
         debug=bool(merged_config.get("debug")),
         dtrack_api_url=merged_config.get("dtrack_api_url"),
         dtrack_api_key=merged_config.get("dtrack_api_key"),
@@ -55,6 +96,8 @@ def validate_config(args: Namespace) -> Config:
         dtrack_project_version=merged_config.get("dtrack_project_version"),
         dtrack_reimport=bool(merged_config.get("dtrack_reimport")),
         dtrack_reactivate=bool(merged_config.get("dtrack_reactivate")),
+        active=parse_optional_bool(merged_config.get("active"), "active"),
+        verified=parse_optional_bool(merged_config.get("verified"), "verified"),
     )
 
     config_obj.test_name = config_obj.test_name or config_obj.test_type_name
@@ -80,7 +123,9 @@ def validate_config(args: Namespace) -> Config:
                     logger.warning(
                         "If --dtrack-project-version or DD_DTRACK_PROJECT_VERSION is not explicitly set, there may be errors."
                     )
-                    config_obj.dtrack_project_version = config_obj.branch_tag or config_obj.build_id
+                    config_obj.dtrack_project_version = (
+                        config_obj.branch_tag or config_obj.build_id
+                    )
 
     elif config_obj.tool_configuration_name:
         if not config_obj.tool_configuration_params:

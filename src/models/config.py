@@ -34,6 +34,8 @@ class Config:
     dtrack_project_version: str | None
     dtrack_reimport: bool
     dtrack_reactivate: bool
+    active: bool | None = None
+    verified: bool | None = None
 
     def to_dict(self):
         result = {}

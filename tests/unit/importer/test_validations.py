@@ -370,3 +370,225 @@ class TestValidateConfig:
         mock_logger.info.assert_called_once()
         # The call should be with result.to_json(), but we can't easily test the exact value
         assert mock_logger.info.call_count == 1
+
+    @pytest.mark.parametrize(
+        "platform,expected",
+        [
+            ("web service", "web service"),
+            ("web", "web"),
+            ("mobile", "mobile"),
+            ("desktop", "desktop"),
+            ("IoT", "iot"),
+            (" Web Service ", "web service"),
+            (None, None),
+            ("", None),
+        ],
+    )
+    @patch("importer.validations.env_config")
+    def test_validate_config_valid_product_platform(
+        self, mock_env_config, platform, expected, base_args, base_env_config
+    ):
+        """Valid platform slugs are accepted (case-insensitively) and normalized."""
+        env = dict(base_env_config)
+        if platform is not None:
+            env["product_platform"] = platform
+        mock_env_config.return_value = env
+
+        result = validate_config(base_args)
+
+        assert result.product_platform == expected
+
+    @pytest.mark.parametrize("platform", ["API", "web_service", "android", "Web App"])
+    @patch("importer.validations.env_config")
+    def test_validate_config_invalid_product_platform(
+        self, mock_env_config, platform, base_args, base_env_config
+    ):
+        """Invalid platform values are rejected with a helpful error listing allowed slugs."""
+        mock_env_config.return_value = {**base_env_config, "product_platform": platform}
+
+        with pytest.raises(ConfigurationError) as excinfo:
+            validate_config(base_args)
+
+        message = str(excinfo.value)
+        assert f"Invalid product platform '{platform}'" in message
+        for allowed in ("'web service'", "'web'", "'mobile'", "'desktop'", "'iot'"):
+            assert allowed in message
+
+    @patch("importer.validations.env_config")
+    def test_validate_config_active_verified_default_unset(
+        self, mock_env_config, base_args, base_env_config
+    ):
+        """active/verified stay None (not sent) unless configured."""
+        mock_env_config.return_value = base_env_config
+
+        result = validate_config(base_args)
+
+        assert result.active is None
+        assert result.verified is None
+        assert result.close_old_findings is True
+
+    @pytest.mark.parametrize(
+        "raw,expected",
+        [
+            ("true", True),
+            ("False", False),
+            ("1", True),
+            ("0", False),
+            (True, True),
+            (False, False),
+        ],
+    )
+    @patch("importer.validations.env_config")
+    def test_validate_config_parses_scan_booleans(
+        self, mock_env_config, raw, expected, base_args, base_env_config
+    ):
+        """active, verified and close_old_findings accept env-style string booleans."""
+        mock_env_config.return_value = {
+            **base_env_config,
+            "active": raw,
+            "verified": raw,
+            "close_old_findings": raw,
+        }
+
+        result = validate_config(base_args)
+
+        assert result.active is expected
+        assert result.verified is expected
+        assert result.close_old_findings is expected
+
+    @patch("importer.validations.env_config")
+    def test_validate_config_invalid_boolean(self, mock_env_config, base_args, base_env_config):
+        """Unparseable boolean values raise a ConfigurationError."""
+        mock_env_config.return_value = {**base_env_config, "verified": "maybe"}
+
+        with pytest.raises(ConfigurationError, match="Invalid boolean value for verified"):
+            validate_config(base_args)
+
+    STRICT_BOOL_FIELDS = [
+        "critical_product",
+        "static_tool",
+        "dynamic_tool",
+        "push_to_jira",
+        "reimport",
+        "debug",
+        "dtrack_reimport",
+        "dtrack_reactivate",
+    ]
+
+    @pytest.mark.parametrize("field", STRICT_BOOL_FIELDS)
+    @pytest.mark.parametrize(
+        "raw,expected",
+        [("false", False), ("False", False), ("0", False), ("true", True), ("TRUE", True)],
+    )
+    @patch("importer.validations.env_config")
+    def test_validate_config_strict_bool_fields(
+        self, mock_env_config, field, raw, expected, base_args, base_env_config
+    ):
+        """String booleans like DD_DEBUG=false must not evaluate to True."""
+        mock_env_config.return_value = {**base_env_config, field: raw}
+
+        result = validate_config(base_args)
+
+        assert getattr(result, field) is expected
+
+    @pytest.mark.parametrize("field", STRICT_BOOL_FIELDS)
+    @pytest.mark.parametrize("raw", [None, ""])
+    @patch("importer.validations.env_config")
+    def test_validate_config_strict_bool_fields_default(
+        self, mock_env_config, field, raw, base_args, base_env_config
+    ):
+        """Unset or empty boolean fields keep their default of False."""
+        env = {k: v for k, v in base_env_config.items() if k != field}
+        if raw is not None:
+            env[field] = raw
+        mock_env_config.return_value = env
+
+        result = validate_config(base_args)
+
+        assert getattr(result, field) is False
+
+    @pytest.mark.parametrize("raw", [None, ""])
+    @patch("importer.validations.env_config")
+    def test_validate_config_close_old_findings_default(
+        self, mock_env_config, raw, base_args, base_env_config
+    ):
+        """Unset or empty close_old_findings keeps its default of True."""
+        env = dict(base_env_config)
+        if raw is not None:
+            env["close_old_findings"] = raw
+        mock_env_config.return_value = env
+
+        result = validate_config(base_args)
+
+        assert result.close_old_findings is True
+
+    @pytest.mark.parametrize("field", STRICT_BOOL_FIELDS)
+    @patch("importer.validations.env_config")
+    def test_validate_config_strict_bool_fields_invalid(
+        self, mock_env_config, field, base_args, base_env_config
+    ):
+        """Unparseable values for boolean fields raise a ConfigurationError."""
+        mock_env_config.return_value = {**base_env_config, field: "maybe"}
+
+        with pytest.raises(ConfigurationError, match=f"Invalid boolean value for {field}"):
+            validate_config(base_args)
+
+
+class TestEnvConfigActiveVerified:
+    """Read DD_ACTIVE / DD_VERIFIED through the real env_config (not mocked)."""
+
+    @pytest.fixture
+    def env(self, monkeypatch):
+        """Patch the dotenv-backed environment mapping used by env_config."""
+        import config
+
+        for key, value in {
+            "DD_API_URL": "https://defectdojo.example.test",
+            "DD_API_KEY": "key",
+            "DD_PRODUCT_NAME": "Product",
+            "DD_PRODUCT_TYPE_NAME": "Type",
+            "DD_TEST_TYPE_NAME": "Snyk Scan",
+            "DD_PRODUCT_PLATFORM": "web service",
+        }.items():
+            monkeypatch.setitem(config.env, key, value)
+        for key in ("DD_ACTIVE", "DD_VERIFIED"):
+            monkeypatch.delitem(config.env, key, raising=False)
+
+        def set_env(**values):
+            for key, value in values.items():
+                monkeypatch.setitem(config.env, key, value)
+
+        return set_env
+
+    @pytest.fixture
+    def args(self):
+        """CLI args with no active/verified attributes (no CLI flags exist for them)."""
+        return Namespace(sub_command=None, integration_type=None, file="report.json")
+
+    def test_env_config_reads_active_verified(self, env, args):
+        env(DD_ACTIVE="false", DD_VERIFIED="True")
+
+        result = validate_config(args)
+
+        assert result.active is False
+        assert result.verified is True
+
+    def test_env_config_active_verified_unset(self, env, args):
+        result = validate_config(args)
+
+        assert result.active is None
+        assert result.verified is None
+
+    def test_env_config_active_verified_empty_string(self, env, args):
+        env(DD_ACTIVE="", DD_VERIFIED="")
+
+        result = validate_config(args)
+
+        assert result.active is None
+        assert result.verified is None
+
+    def test_env_config_invalid_active(self, env, args):
+        env(DD_ACTIVE="nope")
+
+        with pytest.raises(ConfigurationError, match="Invalid boolean value for active"):
+            validate_config(args)

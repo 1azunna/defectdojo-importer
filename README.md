@@ -94,10 +94,34 @@ Sub-commands:
 defectdojo-importer --api-url <defectdojo url> --api-key <apikey> --product-name myapp --product-type-name webapps --test-type-name "ESLint Scan" -f eslint-report.json
 ```
 
-### Import findings from existing tool configuration
+### Import findings from existing tool configuration (deprecated)
+
+> **Deprecated:** `--tool-configuration-name` / `--tool-configuration-params` rely on DefectDojo's
+> `/api/v2/tool_configurations/` and `/api/v2/product_api_scan_configurations/` endpoints, which are
+> deprecated and scheduled for removal in **DefectDojo 3.6.0**. The importer still supports them but
+> logs a deprecation warning; migrate to DefectDojo Pro connectors.
+
 ```bash
 defectdojo-importer --api-url <defectdojo url> --api-key <apikey> --product-name myapp --product-type-name webapps --test-type-name "SonarQube API Import" --tool-configuration-name "<Sonarqube tool config name>" --tool-configuration-params "Sonar_Project-key,Sonar-org"
 ```
+
+### Product platform
+
+`--product-platform` / `DD_PRODUCT_PLATFORM` must be one of the DefectDojo platform slugs:
+`web service`, `web`, `mobile`, `desktop`, `iot` (case-insensitive). Any other value is rejected
+with a configuration error. The platform is set when the importer creates the product.
+
+### Scan import options
+
+- `--minimum-severity` / `DD_MINIMUM_SEVERITY` (default `Info`) and `--close-old-findings` /
+  `DD_CLOSE_OLD_FINDINGS` (default `true`) are sent with every import/reimport.
+- `DD_ACTIVE` and `DD_VERIFIED` (`true`/`false`) are optional and are only sent to DefectDojo when
+  set. When they are omitted, DefectDojo keeps the active/verified values reported by the tool/parser,
+  falling back to `active=True` and `verified=False`. Earlier versions of the importer always sent
+  both as `true`; set `DD_ACTIVE=true` and `DD_VERIFIED=true` to restore that behaviour.
+- Boolean environment variables (e.g. `DD_DEBUG`, `DD_PUSH_TO_JIRA`, `DD_REIMPORT`) accept
+  `true`/`false`, `1`/`0`, `yes`/`no`, `on`/`off` (case-insensitive). An empty value uses the default;
+  any other value is rejected with a configuration error.
 
 ### Import lines of code report
 

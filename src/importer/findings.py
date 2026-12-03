@@ -1,3 +1,4 @@
+import logging
 from http_client import HttpClient
 from models.config import Config
 from models.product import Product, ProductType
@@ -12,6 +13,16 @@ from defectdojo import DefectDojo
 from integrations.dtrack import Dtrack
 from common import utils
 
+logger = logging.getLogger("defectdojo_importer")
+
+TOOL_CONFIGURATION_DEPRECATION_WARNING = (
+    "--tool-configuration-name / --tool-configuration-params (DD_TOOL_CONFIGURATION_NAME / "
+    "DD_TOOL_CONFIGURATION_PARAMS) are deprecated: DefectDojo's /api/v2/tool_configurations/ "
+    "and /api/v2/product_api_scan_configurations/ endpoints are deprecated and will be removed "
+    "in DefectDojo 3.6.0. Migrate to DefectDojo Pro connectors. "
+    "This option still works for now."
+)
+
 
 def setup_product_engagement(defectdojo: DefectDojo, config: Config) -> dict:
     """Setup and validate engagement, product, test type, and API scan configuration."""
@@ -21,7 +32,9 @@ def setup_product_engagement(defectdojo: DefectDojo, config: Config) -> dict:
         config.product_type_name, critical_product=config.critical_product
     )
     product_type_id = defectdojo.product_types.get_or_create(product_type)
-    product = Product(config.product_name, product_type_id)
+    product = Product(
+        config.product_name, product_type_id, platform=config.product_platform
+    )
     product_id = defectdojo.products.get_or_create(product)
 
     # Get Engagement
@@ -97,8 +110,9 @@ def import_findings(
     """Import test findings into defectdojo API using the client."""
 
     files = utils.get_files(filename)
-    api_scan_id = None
+    api_scan_configuration = None
     if config.tool_configuration_name:
+        logger.warning(TOOL_CONFIGURATION_DEPRECATION_WARNING)
         tool_configuration = defectdojo.tool_configurations.get(
             config.tool_configuration_name
         )
@@ -119,7 +133,9 @@ def import_findings(
                 str(config.tool_configuration_params), 2
             ),
         )
-        api_scan_id = defectdojo.product_api_scan_configuration.get_or_create(api_scan)
+        api_scan_configuration = (
+            defectdojo.product_api_scan_configuration.get_or_create(api_scan)
+        )
 
     scan = Scan(
         config.test_type_name,
@@ -128,8 +144,12 @@ def import_findings(
         engagement_config["engagement_id"],
         str(config.engagement_name),
         test=test_config["test_id"],
-        api_scan_id=api_scan_id,
+        api_scan_configuration=api_scan_configuration,
         push_to_jira=config.push_to_jira,
+        active=config.active,
+        verified=config.verified,
+        close_old_findings=config.close_old_findings,
+        minimum_severity=config.minimum_severity,
         build_id=config.build_id,
         commit_hash=config.commit_hash,
         branch_tag=config.branch_tag,

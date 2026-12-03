@@ -34,6 +34,11 @@ class Importer:
 
         logger.setLevel(logging.DEBUG if config.debug else logging.INFO)
         ssl_verify = not parsed_args.insecure
+        if not ssl_verify:
+            logger.warning(
+                "TLS certificate verification is disabled (--insecure); "
+                "connections are not verified."
+            )
 
         try:
             client = HttpClient(config.api_url, ssl_verify=ssl_verify, logger=logger)

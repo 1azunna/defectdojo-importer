@@ -97,3 +97,14 @@ class TestScans:
 
         with pytest.raises(ValueError, match="Invalid JSON response"):
             scans.upload(self._make_scan(), files=[])
+
+    def test_upload_empty_body_returns_empty_dict(self, mock_http_client):
+        mock_http_client.request.return_value = ""
+        scans = Scans(mock_http_client)
+
+        result = scans.upload(self._make_scan(), files=[])
+
+        assert result == {}
+        mock_http_client.logger.info.assert_called_once_with(
+            "%s", "Scan report imported successfully"
+        )

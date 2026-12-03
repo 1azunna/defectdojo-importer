@@ -37,3 +37,16 @@ class TestLanguages:
 
         with pytest.raises(ValueError, match="Invalid JSON response"):
             languages.upload(product=5, files=[])
+
+    def test_upload_empty_body_returns_empty_dict(self, mock_http_client):
+        mock_http_client.request.return_value = ""
+        languages = Languages(mock_http_client)
+
+        result = languages.upload(product=5, files=[])
+
+        assert result == {}
+        log_msg = (
+            mock_http_client.logger.info.call_args[0][0]
+            % mock_http_client.logger.info.call_args[0][1:]
+        )
+        assert "product_id=5" in log_msg

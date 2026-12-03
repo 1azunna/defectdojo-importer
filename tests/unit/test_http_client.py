@@ -186,3 +186,54 @@ class TestHttpClient:
             dep_client.request("GET", url)
 
         assert [r for r in caplog.records if r.levelname == "WARNING"] == []
+
+    @responses.activate
+    def test_http_client_500_includes_truncated_body(self):
+        long_body = "x" * 1000
+        responses.add(
+            responses.POST,
+            url=url,
+            status=500,
+            body=long_body,
+        )
+
+        with pytest.raises(HTTPError) as exc_info:
+            client.request("POST", url)
+
+        message = str(exc_info.value)
+        assert "500" in message
+        assert message.endswith("...")
+        server_part = message.split(" - Server response: ", 1)[1]
+        assert len(server_part) == 500
+        assert "x" * 600 not in message
+
+    @responses.activate
+    def test_http_client_500_short_body_not_truncated(self):
+        responses.add(
+            responses.POST,
+            url=url,
+            status=500,
+            body="Internal error details",
+        )
+
+        with pytest.raises(HTTPError) as exc_info:
+            client.request("POST", url)
+
+        message = str(exc_info.value)
+        assert "500" in message
+        assert "Internal error details" in message
+        assert not message.endswith("...")
+
+    @responses.activate
+    def test_http_client_debug_log_omits_exc_info(self, caplog):
+        test_logger = logging.getLogger("test_http_client_debug_no_exc_info")
+        debug_client = HttpClient("http://localhost", default_headers, True, test_logger)
+        responses.add(responses.GET, url=url, status=500, body="boom")
+
+        with caplog.at_level(logging.DEBUG, logger="test_http_client_debug_no_exc_info"):
+            with pytest.raises(HTTPError):
+                debug_client.request("GET", url)
+
+        debug_records = [r for r in caplog.records if r.levelname == "DEBUG"]
+        assert len(debug_records) == 1
+        assert debug_records[0].exc_info is None

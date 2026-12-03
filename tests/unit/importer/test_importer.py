@@ -250,3 +250,73 @@ class TestImporter:
         assert len(error_records) == 1
         assert error_records[0].message == "boom multiline"
         assert error_records[0].exc_info is None
+
+    @patch("importer.importer.integration_findings")
+    @patch(
+        "importer.importer.setup_product_engagement",
+        return_value={"product_id": 1, "engagement_id": 2},
+    )
+    @patch("importer.importer.DefectDojo")
+    @patch("importer.importer.HttpClient")
+    @patch("importer.importer.validate_config")
+    def test_failed_dtrack_integration_exits_nonzero_no_traceback(
+        self,
+        mock_validate_config,
+        mock_http_client_cls,
+        mock_defectdojo_cls,
+        mock_setup_engagement,
+        mock_integration_findings,
+        caplog,
+    ):
+        mock_validate_config.return_value = _base_config(debug=False)
+        mock_integration_findings.side_effect = HTTPError("500 Server Error")
+
+        with caplog.at_level(logging.ERROR, logger="defectdojo_importer"):
+            with pytest.raises(SystemExit) as exc_info:
+                Importer.run(["integration", "dtrack"])
+
+        assert exc_info.value.code == 1
+        error_records = [r for r in caplog.records if r.levelname == "ERROR"]
+        assert len(error_records) == 1
+        assert "500 Server Error" in error_records[0].message
+        assert error_records[0].exc_info is None
+
+    @pytest.mark.parametrize(
+        ("extra_args", "expect_warning"),
+        [
+            ([], False),
+            (["--insecure"], True),
+        ],
+    )
+    @patch("importer.importer.import_findings")
+    @patch("importer.importer.setup_test", return_value={"test_id": None})
+    @patch(
+        "importer.importer.setup_product_engagement",
+        return_value={"product_id": 1, "engagement_id": 2},
+    )
+    @patch("importer.importer.DefectDojo")
+    @patch("importer.importer.HttpClient")
+    @patch("importer.importer.validate_config")
+    def test_insecure_logs_warning(
+        self,
+        mock_validate_config,
+        mock_http_client_cls,
+        mock_defectdojo_cls,
+        mock_setup_engagement,
+        mock_setup_test,
+        mock_import_findings,
+        extra_args,
+        expect_warning,
+        caplog,
+    ):
+        mock_validate_config.return_value = _base_config()
+
+        with caplog.at_level(logging.WARNING, logger="defectdojo_importer"):
+            Importer.run(["-f", "scan.json", *extra_args])
+
+        warnings = [r for r in caplog.records if r.levelname == "WARNING"]
+        if expect_warning:
+            assert len(warnings) == 1
+            assert "--insecure" in warnings[0].message
+        else:
+            assert warnings == []

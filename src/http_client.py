@@ -9,6 +9,8 @@ from urllib3 import disable_warnings
 # Disable SSL Warnings
 disable_warnings(InsecureRequestWarning)
 
+MAX_ERROR_BODY_LENGTH = 500
+
 HTTP_STATUS_MESSAGES = {
     401: (
         "Authentication failed (401): API token is invalid/expired or "
@@ -70,6 +72,8 @@ class HttpClient:
     def _format_http_error(http_err: HTTPError, response: requests.Response) -> str:
         """Build a descriptive error message for HTTP status failures."""
         body = " ".join((response.text or "").split())
+        if len(body) > MAX_ERROR_BODY_LENGTH:
+            body = f"{body[: MAX_ERROR_BODY_LENGTH - 3]}..."
         base_message = HTTP_STATUS_MESSAGES.get(response.status_code, str(http_err))
         if body:
             return f"{base_message} - Server response: {body}"
@@ -93,10 +97,10 @@ class HttpClient:
             response.raise_for_status()
         except HTTPError as http_err:
             message = self._format_http_error(http_err, response)
-            self.logger.debug("%s", message, exc_info=True)
+            self.logger.debug("%s", message)
             raise HTTPError(message, request=http_err.request, response=response) from http_err
         except Exception as err:
-            self.logger.debug("Could not make request: %s", err, exc_info=True)
+            self.logger.debug("Could not make request: %s", err)
             raise
         self.logger.debug(response.text)
         return response.text

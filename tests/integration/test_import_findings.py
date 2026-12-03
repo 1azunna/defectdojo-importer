@@ -84,14 +84,16 @@ class TestImportFindingsFromFile:
             main()
 
     @responses.activate
-    def test_invalid_test_type(self, mock_env):
+    def test_invalid_test_type(self, mock_env, caplog):
         with patch.object(config, "env", mock_env):
             create_response = json.dumps({"id": 1, "name": "Test Type"}).encode()
             get_response = json.dumps({"count": 0, "results": []}).encode()
             responses.add(responses.GET, mock_url, body=get_response, status=200)
             responses.add(responses.POST, mock_url, body=create_response, status=201)
-            with pytest.raises(InvalidScanType):
+            with pytest.raises(SystemExit) as exc_info:
                 main()
+            assert exc_info.value.code == 1
+            assert "is not valid." in caplog.text
 
 
 @patch("sys.argv", ["defectdojo-importer"] + api_scan_args)

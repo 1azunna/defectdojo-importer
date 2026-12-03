@@ -54,9 +54,7 @@ def run_import(config: Config, test_id=None, api_scan_configuration_id=None) -> 
     """Run import_findings with a mocked DefectDojo client; return the uploaded payload."""
     defectdojo = MagicMock()
     defectdojo.tool_configurations.get.return_value = 7
-    defectdojo.product_api_scan_configuration.get_or_create.return_value = (
-        api_scan_configuration_id
-    )
+    defectdojo.product_api_scan_configuration.get_or_create.return_value = api_scan_configuration_id
     with patch("importer.findings.utils.get_files", return_value=[]):
         import_findings(
             defectdojo,
@@ -74,9 +72,7 @@ def run_import(config: Config, test_id=None, api_scan_configuration_id=None) -> 
 
 class TestScanPayload:
     def test_scan_model_uses_api_scan_configuration_field(self):
-        payload = Scan(
-            "Snyk Scan", "P", "T", 1, "E", api_scan_configuration=5
-        ).to_dict()
+        payload = Scan("Snyk Scan", "P", "T", 1, "E", api_scan_configuration=5).to_dict()
         assert payload["api_scan_configuration"] == 5
         assert "api_scan_id" not in payload
 
@@ -85,12 +81,13 @@ class TestScanPayload:
         assert "active" not in payload
         assert "verified" not in payload
 
-    def test_payload_sends_api_scan_configuration(self, caplog):
+    @pytest.mark.parametrize("test_id", [None, 11], ids=["import", "reimport"])
+    def test_payload_sends_api_scan_configuration(self, test_id):
         config = make_config(
             tool_configuration_name="Sonar",
             tool_configuration_params="project-key,org",
         )
-        payload = run_import(config, api_scan_configuration_id=42)
+        payload = run_import(config, test_id=test_id, api_scan_configuration_id=42)
         assert payload["api_scan_configuration"] == 42
         assert "api_scan_id" not in payload
 
@@ -101,9 +98,7 @@ class TestScanPayload:
 
     @pytest.mark.parametrize("test_id", [None, 11])
     def test_payload_honors_minimum_severity_and_close_old_findings(self, test_id):
-        config = make_config(
-            minimum_severity=SeverityLevel.HIGH, close_old_findings=False
-        )
+        config = make_config(minimum_severity=SeverityLevel.HIGH, close_old_findings=False)
         payload = run_import(config, test_id=test_id)
         assert payload["minimum_severity"] == "High"
         assert payload["close_old_findings"] is False

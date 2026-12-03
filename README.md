@@ -115,9 +115,13 @@ with a configuration error. The platform is set when the importer creates the pr
 
 - `--minimum-severity` / `DD_MINIMUM_SEVERITY` (default `Info`) and `--close-old-findings` /
   `DD_CLOSE_OLD_FINDINGS` (default `true`) are sent with every import/reimport.
-- `DD_ACTIVE` and `DD_VERIFIED` (`true`/`false`) are optional. They are only sent to DefectDojo when
-  set; otherwise DefectDojo applies its own defaults (previously the importer always forced both to
-  `true`).
+- `DD_ACTIVE` and `DD_VERIFIED` (`true`/`false`) are optional and are only sent to DefectDojo when
+  set. When they are omitted, DefectDojo keeps the active/verified values reported by the tool/parser,
+  falling back to `active=True` and `verified=False`. Earlier versions of the importer always sent
+  both as `true`; set `DD_ACTIVE=true` and `DD_VERIFIED=true` to restore that behaviour.
+- Boolean environment variables (e.g. `DD_DEBUG`, `DD_PUSH_TO_JIRA`, `DD_REIMPORT`) accept
+  `true`/`false`, `1`/`0`, `yes`/`no`, `on`/`off` (case-insensitive). An empty value uses the default;
+  any other value is rejected with a configuration error.
 
 ### Import lines of code report
 

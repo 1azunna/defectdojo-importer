@@ -65,9 +65,7 @@ class TestValidateConfig:
         assert result.test_name == "Test Type"  # Should default to test_type_name
 
     @patch("importer.validations.env_config")
-    def test_validate_config_missing_api_url(
-        self, mock_env_config, base_args, base_env_config
-    ):
+    def test_validate_config_missing_api_url(self, mock_env_config, base_args, base_env_config):
         """Test validation fails when API URL is missing."""
         base_env_config.pop("api_url")
         mock_env_config.return_value = base_env_config
@@ -76,9 +74,7 @@ class TestValidateConfig:
             validate_config(base_args)
 
     @patch("importer.validations.env_config")
-    def test_validate_config_missing_api_key(
-        self, mock_env_config, base_args, base_env_config
-    ):
+    def test_validate_config_missing_api_key(self, mock_env_config, base_args, base_env_config):
         """Test validation fails when API key is missing."""
         base_env_config.pop("api_key")
         mock_env_config.return_value = base_env_config
@@ -160,9 +156,7 @@ class TestValidateConfig:
         assert result.dtrack_project_version == "1.0.0"
 
     @patch("importer.validations.env_config")
-    def test_validate_config_dtrack_missing_api_url(
-        self, mock_env_config, base_env_config
-    ):
+    def test_validate_config_dtrack_missing_api_url(self, mock_env_config, base_env_config):
         """Test dtrack integration fails when API URL is missing."""
         args = Namespace()
         args.sub_command = "integration"
@@ -171,15 +165,11 @@ class TestValidateConfig:
 
         mock_env_config.return_value = base_env_config
 
-        with pytest.raises(
-            ConfigurationError, match="Dependency Track API URL is required"
-        ):
+        with pytest.raises(ConfigurationError, match="Dependency Track API URL is required"):
             validate_config(args)
 
     @patch("importer.validations.env_config")
-    def test_validate_config_dtrack_missing_api_key(
-        self, mock_env_config, base_env_config
-    ):
+    def test_validate_config_dtrack_missing_api_key(self, mock_env_config, base_env_config):
         """Test dtrack integration fails when API key is missing."""
         args = Namespace()
         args.sub_command = "integration"
@@ -192,9 +182,7 @@ class TestValidateConfig:
         }
         mock_env_config.return_value = dtrack_config
 
-        with pytest.raises(
-            ConfigurationError, match="Dependency Track API Key is required"
-        ):
+        with pytest.raises(ConfigurationError, match="Dependency Track API Key is required"):
             validate_config(args)
 
     @patch("importer.validations.env_config")
@@ -253,9 +241,7 @@ class TestValidateConfig:
         )
 
     @patch("importer.validations.env_config")
-    def test_validate_config_tool_configuration_success(
-        self, mock_env_config, base_env_config
-    ):
+    def test_validate_config_tool_configuration_success(self, mock_env_config, base_env_config):
         """Test successful tool configuration validation."""
         args = Namespace()
         args.sub_command = None
@@ -290,15 +276,11 @@ class TestValidateConfig:
         }
         mock_env_config.return_value = tool_config
 
-        with pytest.raises(
-            ConfigurationError, match="Tool configuration parameters are required"
-        ):
+        with pytest.raises(ConfigurationError, match="Tool configuration parameters are required"):
             validate_config(args)
 
     @patch("importer.validations.env_config")
-    def test_validate_config_severity_levels(
-        self, mock_env_config, base_args, base_env_config
-    ):
+    def test_validate_config_severity_levels(self, mock_env_config, base_args, base_env_config):
         """Test different severity levels are handled correctly."""
         severity_config = {
             **base_env_config,
@@ -311,9 +293,7 @@ class TestValidateConfig:
         assert result.minimum_severity == SeverityLevel.HIGH
 
     @patch("importer.validations.env_config")
-    def test_validate_config_reimport_conditions(
-        self, mock_env_config, base_args, base_env_config
-    ):
+    def test_validate_config_reimport_conditions(self, mock_env_config, base_args, base_env_config):
         """Test different reimport conditions are handled correctly."""
         reimport_config = {
             **base_env_config,
@@ -326,9 +306,7 @@ class TestValidateConfig:
         assert result.reimport_condition == ReimportConditions.BRANCH
 
     @patch("importer.validations.env_config")
-    def test_validate_config_boolean_fields(
-        self, mock_env_config, base_args, base_env_config
-    ):
+    def test_validate_config_boolean_fields(self, mock_env_config, base_args, base_env_config):
         """Test boolean fields are converted correctly."""
         bool_config = {
             **base_env_config,
@@ -355,9 +333,7 @@ class TestValidateConfig:
         assert result.dtrack_reactivate is True
 
     @patch("importer.validations.env_config")
-    def test_validate_config_test_name_fallback(
-        self, mock_env_config, base_args, base_env_config
-    ):
+    def test_validate_config_test_name_fallback(self, mock_env_config, base_args, base_env_config):
         """Test that test_name falls back to test_type_name when not provided."""
         mock_env_config.return_value = base_env_config
 
@@ -367,9 +343,7 @@ class TestValidateConfig:
         assert result.test_name == result.test_type_name
 
     @patch("importer.validations.env_config")
-    def test_validate_config_custom_test_name(
-        self, mock_env_config, base_args, base_env_config
-    ):
+    def test_validate_config_custom_test_name(self, mock_env_config, base_args, base_env_config):
         """Test that custom test_name is preserved."""
         custom_config = {
             **base_env_config,
@@ -483,13 +457,138 @@ class TestValidateConfig:
         assert result.close_old_findings is expected
 
     @patch("importer.validations.env_config")
-    def test_validate_config_invalid_boolean(
-        self, mock_env_config, base_args, base_env_config
-    ):
+    def test_validate_config_invalid_boolean(self, mock_env_config, base_args, base_env_config):
         """Unparseable boolean values raise a ConfigurationError."""
         mock_env_config.return_value = {**base_env_config, "verified": "maybe"}
 
-        with pytest.raises(
-            ConfigurationError, match="Invalid boolean value for verified"
-        ):
+        with pytest.raises(ConfigurationError, match="Invalid boolean value for verified"):
             validate_config(base_args)
+
+    STRICT_BOOL_FIELDS = [
+        "critical_product",
+        "static_tool",
+        "dynamic_tool",
+        "push_to_jira",
+        "reimport",
+        "debug",
+        "dtrack_reimport",
+        "dtrack_reactivate",
+    ]
+
+    @pytest.mark.parametrize("field", STRICT_BOOL_FIELDS)
+    @pytest.mark.parametrize(
+        "raw,expected",
+        [("false", False), ("False", False), ("0", False), ("true", True), ("TRUE", True)],
+    )
+    @patch("importer.validations.env_config")
+    def test_validate_config_strict_bool_fields(
+        self, mock_env_config, field, raw, expected, base_args, base_env_config
+    ):
+        """String booleans like DD_DEBUG=false must not evaluate to True."""
+        mock_env_config.return_value = {**base_env_config, field: raw}
+
+        result = validate_config(base_args)
+
+        assert getattr(result, field) is expected
+
+    @pytest.mark.parametrize("field", STRICT_BOOL_FIELDS)
+    @pytest.mark.parametrize("raw", [None, ""])
+    @patch("importer.validations.env_config")
+    def test_validate_config_strict_bool_fields_default(
+        self, mock_env_config, field, raw, base_args, base_env_config
+    ):
+        """Unset or empty boolean fields keep their default of False."""
+        env = {k: v for k, v in base_env_config.items() if k != field}
+        if raw is not None:
+            env[field] = raw
+        mock_env_config.return_value = env
+
+        result = validate_config(base_args)
+
+        assert getattr(result, field) is False
+
+    @pytest.mark.parametrize("raw", [None, ""])
+    @patch("importer.validations.env_config")
+    def test_validate_config_close_old_findings_default(
+        self, mock_env_config, raw, base_args, base_env_config
+    ):
+        """Unset or empty close_old_findings keeps its default of True."""
+        env = dict(base_env_config)
+        if raw is not None:
+            env["close_old_findings"] = raw
+        mock_env_config.return_value = env
+
+        result = validate_config(base_args)
+
+        assert result.close_old_findings is True
+
+    @pytest.mark.parametrize("field", STRICT_BOOL_FIELDS)
+    @patch("importer.validations.env_config")
+    def test_validate_config_strict_bool_fields_invalid(
+        self, mock_env_config, field, base_args, base_env_config
+    ):
+        """Unparseable values for boolean fields raise a ConfigurationError."""
+        mock_env_config.return_value = {**base_env_config, field: "maybe"}
+
+        with pytest.raises(ConfigurationError, match=f"Invalid boolean value for {field}"):
+            validate_config(base_args)
+
+
+class TestEnvConfigActiveVerified:
+    """Read DD_ACTIVE / DD_VERIFIED through the real env_config (not mocked)."""
+
+    @pytest.fixture
+    def env(self, monkeypatch):
+        """Patch the dotenv-backed environment mapping used by env_config."""
+        import config
+
+        for key, value in {
+            "DD_API_URL": "https://defectdojo.example.test",
+            "DD_API_KEY": "key",
+            "DD_PRODUCT_NAME": "Product",
+            "DD_PRODUCT_TYPE_NAME": "Type",
+            "DD_TEST_TYPE_NAME": "Snyk Scan",
+            "DD_PRODUCT_PLATFORM": "web service",
+        }.items():
+            monkeypatch.setitem(config.env, key, value)
+        for key in ("DD_ACTIVE", "DD_VERIFIED"):
+            monkeypatch.delitem(config.env, key, raising=False)
+
+        def set_env(**values):
+            for key, value in values.items():
+                monkeypatch.setitem(config.env, key, value)
+
+        return set_env
+
+    @pytest.fixture
+    def args(self):
+        """CLI args with no active/verified attributes (no CLI flags exist for them)."""
+        return Namespace(sub_command=None, integration_type=None, file="report.json")
+
+    def test_env_config_reads_active_verified(self, env, args):
+        env(DD_ACTIVE="false", DD_VERIFIED="True")
+
+        result = validate_config(args)
+
+        assert result.active is False
+        assert result.verified is True
+
+    def test_env_config_active_verified_unset(self, env, args):
+        result = validate_config(args)
+
+        assert result.active is None
+        assert result.verified is None
+
+    def test_env_config_active_verified_empty_string(self, env, args):
+        env(DD_ACTIVE="", DD_VERIFIED="")
+
+        result = validate_config(args)
+
+        assert result.active is None
+        assert result.verified is None
+
+    def test_env_config_invalid_active(self, env, args):
+        env(DD_ACTIVE="nope")
+
+        with pytest.raises(ConfigurationError, match="Invalid boolean value for active"):
+            validate_config(args)

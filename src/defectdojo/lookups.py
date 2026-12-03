@@ -3,7 +3,7 @@
 import json
 from logging import Logger
 from typing import Any
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 from http_client import HttpClient
 from models.exceptions import DefectDojoApiError
@@ -13,30 +13,52 @@ MAX_PAGES = 1000
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 
 
-def _resolve_next(current_url: str, next_url: str, endpoint: str) -> str:
+def _resolve_next(current_url: str, next_url: Any, endpoint: str) -> str:
     """Resolve a `next` link against the current page URL and keep it on the same origin.
 
-    HttpClient always sends the API token, so following a link to another host would leak it.
-    A same-host https -> http downgrade is normalised back to https.
+    HttpClient always sends the API token, so following a link to another host, port or set of
+    credentials would leak it. A same-host https -> http downgrade is normalised back to https;
+    any other scheme change is rejected.
     """
-    resolved = urlsplit(urljoin(current_url, next_url))
-    origin = urlsplit(endpoint)
-    default_port = _DEFAULT_PORTS.get(origin.scheme)
-    if resolved.hostname != origin.hostname or (resolved.port or default_port) != (
-        origin.port or default_port
-    ):
+    if not isinstance(next_url, str):
+        raise DefectDojoApiError(f"Pagination link is not a string: {next_url!r}.")
+    try:
+        resolved = urlsplit(urljoin(current_url, next_url))
+        origin = urlsplit(endpoint)
+        default_port = _DEFAULT_PORTS.get(origin.scheme)
+        same_origin = (
+            resolved.hostname == origin.hostname
+            and (resolved.port or default_port) == (origin.port or default_port)
+            and resolved.username == origin.username
+            and resolved.password == origin.password
+        )
+    except ValueError as err:
+        raise DefectDojoApiError(f"Malformed pagination link: {next_url!r}.") from err
+    if not same_origin:
         raise DefectDojoApiError(
-            f"Refusing to follow pagination link to a different host: {next_url!r} "
-            f"(expected host {origin.netloc!r})."
+            f"Refusing to follow pagination link to a different origin: {next_url!r} "
+            f"(expected {origin.hostname!r})."
         )
     if resolved.scheme != origin.scheme:
-        if origin.scheme == "https":
+        if origin.scheme == "https" and resolved.scheme == "http":
             resolved = resolved._replace(scheme="https")
         else:
             raise DefectDojoApiError(
                 f"Refusing to follow pagination link with unexpected scheme: {next_url!r}."
             )
     return urlunsplit(resolved)
+
+
+def _page_key(url: str) -> tuple:
+    """Normalise a page URL for cycle detection (query order and `offset=0` ignored)."""
+    parts = urlsplit(url)
+    query = sorted(
+        (k, v)
+        for k, v in parse_qsl(parts.query, keep_blank_values=True)
+        if not (k == "offset" and v == "0")
+    )
+    default_port = _DEFAULT_PORTS.get(parts.scheme)
+    return (parts.hostname, parts.port or default_port, parts.path, tuple(query))
 
 
 def _parse_page(response: str, url: str) -> dict:
@@ -56,12 +78,17 @@ def fetch_all_results(client: HttpClient, endpoint: str, params: dict) -> list[d
     """
     data = _parse_page(client.request("GET", endpoint, params=params), endpoint)
     results: list[dict] = list(data["results"])
-    seen: set[str] = set()
+    first_query = urlencode(
+        {k: v for k, v in (params or {}).items() if v is not None}, doseq=True
+    )
+    # Seed with page 1 so a `next` pointing back to it is caught immediately.
+    seen = {_page_key(f"{endpoint}?{first_query}" if first_query else endpoint)}
     current_url = endpoint
     pages = 1
     while data.get("next"):
         next_url = _resolve_next(current_url, data["next"], endpoint)
-        if next_url in seen:
+        next_key = _page_key(next_url)
+        if next_key in seen:
             client.logger.warning(
                 "Pagination cycle detected at %s; stopping with %d results.",
                 next_url,
@@ -75,7 +102,7 @@ def fetch_all_results(client: HttpClient, endpoint: str, params: dict) -> list[d
                 MAX_PAGES,
             )
             break
-        seen.add(next_url)
+        seen.add(next_key)
         # The `next` link already carries the query string (filters, limit, offset).
         data = _parse_page(client.request("GET", next_url), next_url)
         current_url = next_url

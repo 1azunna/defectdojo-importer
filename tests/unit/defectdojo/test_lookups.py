@@ -113,6 +113,90 @@ class TestHelpers:
             url + "?offset=25",
         )
 
+    @pytest.mark.parametrize(
+        "next_url",
+        [
+            "ftp://example.com/api/v2/things/?offset=25",
+            "ws://example.com/api/v2/things/?offset=25",
+            "wss://example.com/api/v2/things/?offset=25",
+        ],
+    )
+    def test_fetch_all_results_rejects_other_scheme_changes(
+        self, mock_http_client, next_url
+    ):
+        set_pages(mock_http_client, page([{"id": 1}], next_url))
+
+        with pytest.raises(DefectDojoApiError, match="unexpected scheme"):
+            fetch_all_results(mock_http_client, BASE + "/api/v2/things/", {})
+        assert mock_http_client.request.call_count == 1
+
+    def test_fetch_all_results_rejects_http_to_https_change(self, mock_http_client):
+        url = "http://example.com/api/v2/things/"
+        set_pages(
+            mock_http_client,
+            page([{"id": 1}], "https://example.com/api/v2/things/?offset=25"),
+        )
+
+        with pytest.raises(DefectDojoApiError, match="unexpected scheme"):
+            fetch_all_results(mock_http_client, url, {})
+
+    @pytest.mark.parametrize(
+        "next_value",
+        [
+            123,
+            ["https://example.com/api/v2/things/?offset=25"],
+            {"href": "https://example.com/"},
+            "https://example.com:notaport/api/v2/things/?offset=25",
+            "https://example.com:99999/api/v2/things/?offset=25",
+            "https://[::1/api/v2/things/?offset=25",
+        ],
+    )
+    def test_fetch_all_results_rejects_malformed_next(
+        self, mock_http_client, next_value
+    ):
+        set_pages(mock_http_client, page([{"id": 1}], next_value))
+
+        with pytest.raises(DefectDojoApiError):
+            fetch_all_results(mock_http_client, BASE + "/api/v2/things/", {})
+        assert mock_http_client.request.call_count == 1
+
+    @pytest.mark.parametrize(
+        "next_url",
+        [
+            "https://attacker@example.com/api/v2/things/?offset=25",
+            "https://user:pass@example.com/api/v2/things/?offset=25",
+        ],
+    )
+    def test_fetch_all_results_rejects_userinfo_change(
+        self, mock_http_client, next_url
+    ):
+        set_pages(mock_http_client, page([{"id": 1}], next_url))
+
+        with pytest.raises(DefectDojoApiError):
+            fetch_all_results(mock_http_client, BASE + "/api/v2/things/", {})
+        assert mock_http_client.request.call_count == 1
+
+    @pytest.mark.parametrize(
+        "next_url",
+        [
+            BASE + "/api/v2/things/?name=x&product=1",
+            BASE + "/api/v2/things/?product=1&name=x&offset=0",
+            "/api/v2/things/?name=x&product=1",
+        ],
+    )
+    def test_fetch_all_results_stops_when_next_points_to_first_page(
+        self, mock_http_client, next_url
+    ):
+        set_pages(mock_http_client, page([{"id": 1}], next_url))
+
+        results = fetch_all_results(
+            mock_http_client, BASE + "/api/v2/things/", {"name": "x", "product": 1}
+        )
+
+        assert [r["id"] for r in results] == [1]
+        assert mock_http_client.request.call_count == 1
+        mock_http_client.logger.warning.assert_called_once()
+
     def test_fetch_all_results_accepts_explicit_default_port(self, mock_http_client):
         url = BASE + "/api/v2/things/"
         set_pages(

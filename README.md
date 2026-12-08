@@ -153,16 +153,29 @@ When to use it:
 - **DefectDojo Pro "Imports Follow Renames and Moves"**: the server maps an old product (asset) or
   product type (organization) name to the renamed or moved asset. The client-side flow looks the old
   name up itself, finds nothing, and creates a duplicate product; this mode lets the server resolve it.
+  The server only follows a rename or move for an API user who can view the renamed asset (and, for an
+  organization rename or move, the organization); otherwise it behaves as if the old name were unknown.
 - **Concurrent pipelines**: DefectDojo creates the context under its own database locks, so parallel
   jobs importing into a new product do not race each other.
 
 Limits:
 
-- Options that only apply when the importer creates the context itself are ignored, with a warning:
-  `--critical-product`, `--product-platform`, and `--reimport-condition` (DefectDojo matches the test by
-  engagement, title and scan type only, not by branch, commit, build or pull request, nor by the
-  `defectdojo-importer` tag). Engagements are created by DefectDojo with its own defaults (type `CI/CD`,
-  status `In Progress`, no build/commit/branch on the engagement itself).
+- **`--reimport-condition` is refused.** DefectDojo matches the test only by engagement name, test
+  title and scan type in this mode, not by branch, commit, build or pull request. Scans from different
+  branches/commits/builds/PRs would fold into one test and, with `--close-old-findings` (the default),
+  close each other's findings. So `--reimport` with any `--reimport-condition` other than `default`
+  exits with a configuration error. To keep them apart, put the branch or PR in `--engagement-name` or
+  `--test-name` (e.g. `--test-name "snyk $CI_COMMIT_REF_NAME"`) and drop `--reimport-condition`, or
+  turn the mode off.
+- `--critical-product` and `--product-platform` are ignored, with a warning: DefectDojo creates the
+  product type and product with its own defaults and does not accept them on import. Engagements are
+  also created with DefectDojo's defaults (type `CI/CD`, status `In Progress`, no build/commit/branch on
+  the engagement itself).
+- DefectDojo reuses the latest engagement with the given name on the product **whatever its status**
+  (including `Completed`). The client-side flow only reuses `In Progress` engagements.
+- The test is matched without regard to tags. If a test with the same title and scan type already
+  exists in the engagement (for example one created by hand), the scan is reimported into it and its
+  tags are replaced with `defectdojo-importer`.
 - Your API user needs the permissions DefectDojo requires for auto-creation (e.g. adding products to the
   product type, or creating product types).
 - `--tool-configuration-name` (API scan configuration) needs a product id, so with a tool configuration

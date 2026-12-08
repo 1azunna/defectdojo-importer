@@ -108,3 +108,23 @@ class TestScans:
         mock_http_client.logger.info.assert_called_once_with(
             "%s", "Scan report imported successfully"
         )
+
+
+class TestReuploadNewTestMessage:
+    """reimport-scan omits "before" statistics when it created a new test."""
+
+    def _reupload_log(self, mock_http_client, body: dict) -> str:
+        mock_http_client.request.return_value = json.dumps(body)
+        scans = Scans(mock_http_client)
+        scans.reupload(Scan("Snyk Scan", "P", "T", None, "E"), [])
+        return mock_http_client.logger.info.call_args.args[1]
+
+    def test_new_test_created(self, mock_http_client):
+        message = self._reupload_log(mock_http_client, {"test_id": 1, "statistics": {"after": {}}})
+        assert message == "Scan report imported successfully into a new test"
+
+    def test_existing_test_reimported(self, mock_http_client):
+        message = self._reupload_log(
+            mock_http_client, {"test_id": 1, "statistics": {"before": {}, "after": {}}}
+        )
+        assert message == "Scan report re-imported successfully"

@@ -15,6 +15,7 @@ from importer.findings import (
     import_findings_server_side,
 )
 from models.common import ReimportConditions, SeverityLevel
+from models.exceptions import ConfigurationError
 from models.scan import Scan
 from tests.unit.importer.test_findings_payload import make_config, run_import
 
@@ -126,6 +127,48 @@ class TestServerSideContextEndToEnd:
 
         # Summary uses the ids from the import response.
         assert "test_id=31, engagement_id=21, product_id=11" in caplog.text
+        # No "before" statistics: the server created a new test, so don't say "re-imported".
+        assert "Scan report imported successfully into a new test" in caplog.text
+        assert "re-imported" not in caplog.text
+
+    @pytest.mark.parametrize("condition", ["branch", "commit", "build", "pull_request"])
+    def test_reimport_condition_fails_fast(self, report, caplog, condition):
+        with responses.RequestsMock() as rsps:  # any HTTP request would fail the test
+            with caplog.at_level(logging.ERROR, logger="defectdojo_importer"):
+                with pytest.raises(SystemExit) as exc_info:
+                    Importer.run(
+                        [
+                            *base_args(report),
+                            "--server-side-context",
+                            "--reimport",
+                            "--reimport-condition",
+                            condition,
+                        ]
+                    )
+            assert not rsps.calls
+        assert exc_info.value.code == 1
+        errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+        assert len(errors) == 1
+        assert f"--reimport-condition {condition} cannot be used with --server-side-context" in (
+            errors[0]
+        )
+        assert "\n" not in errors[0]
+
+    @responses.activate
+    def test_default_reimport_condition_allowed(self, report):
+        responses.add(
+            responses.POST, f"{API_URL}/api/v2/reimport-scan/", json=IMPORT_RESPONSE, status=201
+        )
+        Importer.run(
+            [
+                *base_args(report),
+                "--server-side-context",
+                "--reimport",
+                "--reimport-condition",
+                "default",
+            ]
+        )
+        assert len(responses.calls) == 1
 
     @responses.activate
     def test_env_var_enables_mode(self, report, monkeypatch):
@@ -217,12 +260,45 @@ class TestServerSideContextEndToEnd:
     )
     @patch("importer.importer.import_findings_server_side")
     def test_languages_keeps_client_side_flow(
-        self, mock_server_side, mock_setup, mock_languages, report
+        self, mock_server_side, mock_setup, mock_languages, report, caplog
     ):
-        Importer.run([*base_args(report), "--server-side-context", "-t", "languages"])
+        with caplog.at_level(logging.WARNING, logger="defectdojo_importer"):
+            Importer.run([*base_args(report), "--server-side-context", "-t", "languages"])
         mock_server_side.assert_not_called()
         mock_setup.assert_called_once()
         assert mock_languages.call_args.args[2] == 1
+        assert "--server-side-context only applies to findings imports" in caplog.text
+
+    @patch("importer.importer.integration_findings")
+    @patch(
+        "importer.importer.setup_product_engagement",
+        return_value={"product_id": 1, "engagement_id": 2},
+    )
+    @patch("importer.importer.import_findings_server_side")
+    def test_dtrack_integration_keeps_client_side_flow(
+        self, mock_server_side, mock_setup, mock_integration, report, caplog
+    ):
+        args = [
+            "integration",
+            "dtrack",
+            *[a for a in base_args(report) if a not in ("-f", str(report))],
+            "--server-side-context",
+            "--dtrack-api-url",
+            "https://dtrack.example.test",
+            "--dtrack-api-key",
+            "dtkey",
+            "--dtrack-project-name",
+            "app",
+            "--dtrack-project-version",
+            "main",
+        ]
+        with caplog.at_level(logging.WARNING, logger="defectdojo_importer"):
+            Importer.run(args)
+        mock_server_side.assert_not_called()
+        mock_setup.assert_called_once()
+        assert mock_integration.call_args.args[2] == 2
+        assert mock_integration.call_args.args[3] == "dtrack"
+        assert "--server-side-context only applies to findings imports" in caplog.text
 
 
 def run_server_side(config) -> dict:
@@ -282,19 +358,54 @@ class TestServerSidePayload:
             server_side_context=True,
             critical_product=True,
             product_platform="web",
-            reimport=True,
-            reimport_condition=ReimportConditions.BRANCH,
         )
         with caplog.at_level(logging.WARNING, logger="defectdojo_importer"):
             payload = run_server_side(config)
         warnings = [r for r in caplog.records if "Server-side context mode" in r.getMessage()]
         assert len(warnings) == 1
         message = warnings[0].getMessage()
-        assert "--critical-product" in message
-        assert "--product-platform" in message
-        assert "--reimport-condition" in message
-        assert "\n" not in message
+        assert message == (
+            "Server-side context mode: ignoring --critical-product, --product-platform "
+            "(DefectDojo creates the product type/product with its own defaults and does not "
+            "accept these settings on import)."
+        )
         assert "platform" not in payload
+
+    @pytest.mark.parametrize(
+        "condition",
+        [c for c in ReimportConditions if c != ReimportConditions.DEFAULT],
+        ids=lambda c: c.value,
+    )
+    def test_reimport_condition_raises(self, condition):
+        config = make_config(server_side_context=True, reimport=True, reimport_condition=condition)
+        defectdojo = MagicMock()
+        with pytest.raises(ConfigurationError) as exc_info:
+            import_findings_server_side(defectdojo, config, "report.json")
+        message = str(exc_info.value)
+        assert "matches the test only by engagement name, test title and scan type" in message
+        assert "may close each other's findings" in message
+        assert "--engagement-name or --test-name" in message
+        assert not defectdojo.mock_calls
+
+    @pytest.mark.parametrize("reimport", [False, True])
+    def test_default_condition_does_not_raise(self, reimport):
+        run_server_side(
+            make_config(
+                server_side_context=True,
+                reimport=reimport,
+                reimport_condition=ReimportConditions.DEFAULT,
+            )
+        )
+
+    def test_condition_ignored_without_reimport(self):
+        """Without --reimport the condition is never applied, so it is not an error."""
+        run_server_side(
+            make_config(
+                server_side_context=True,
+                reimport=False,
+                reimport_condition=ReimportConditions.BRANCH,
+            )
+        )
 
     def test_no_warning_without_client_side_settings(self, caplog):
         with caplog.at_level(logging.WARNING, logger="defectdojo_importer"):

@@ -51,17 +51,22 @@ jobs:
         env:
           CHANGED_FILES: ${{ steps.changed-files.outputs.all_changed_files }}
         run: |
-          set -e
+          rc=0
           for file in ${CHANGED_FILES}; do
             echo "Linting $file";
             case "$file" in
               tests/*)
-                poetry run pylint --disable=missing-function-docstring,missing-class-docstring,redefined-outer-name,protected-access,invalid-name,wrong-import-order,unused-argument,too-many-arguments,too-many-positional-arguments "$file";
+                if ! poetry run pylint --disable=missing-function-docstring,missing-class-docstring,redefined-outer-name,protected-access,invalid-name,wrong-import-order,unused-argument,too-many-arguments,too-many-positional-arguments "$file"; then
+                  rc=1
+                fi
                 ;;
               *)
-                poetry run pylint "$file";
+                if ! poetry run pylint "$file"; then
+                  rc=1
+                fi
                 ;;
             esac
           done
+          exit "$rc"
       - name: Run tests
         run: poetry run pytest

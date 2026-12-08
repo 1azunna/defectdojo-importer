@@ -72,7 +72,11 @@ class TestImportFindingsFromFile:
                 with pytest.raises(SystemExit):
                     main()
 
-        errors = [record for record in caplog.records if record.levelno == logging.ERROR]
+        errors = [
+            log_record
+            for log_record in caplog.records
+            if log_record.levelno == logging.ERROR
+        ]
         assert len(errors) == 1
 
     @responses.activate

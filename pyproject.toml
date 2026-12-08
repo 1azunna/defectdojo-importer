@@ -85,4 +85,4 @@ source-roots = ["src"]
 ignore-paths = [".venv"]
 
 [tool.autohooks.plugins.pylint]
-include = ["src/**/*.py"]
+include = ["src/*.py"]

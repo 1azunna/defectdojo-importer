@@ -27,7 +27,13 @@ class TestDtrackIntegration:
             responses.add(responses.GET, mock_url, body=record)
             responses.add(responses.POST, mock_url, body=json.dumps({"id": 1}))
             disabled = json.dumps(
-                [{"groupName": "integrations", "propertyName": "defectdojo.enabled", "propertyValue": "false"}]
+                [
+                    {
+                        "groupName": "integrations",
+                        "propertyName": "defectdojo.enabled",
+                        "propertyValue": "false",
+                    }
+                ]
             )
             responses.add(
                 responses.GET,
@@ -44,7 +50,11 @@ class TestDtrackIntegration:
                 with pytest.raises(SystemExit):
                     main()
 
-        errors = [record for record in caplog.records if record.levelno == logging.ERROR]
+        errors = [
+            log_record
+            for log_record in caplog.records
+            if log_record.levelno == logging.ERROR
+        ]
         assert len(errors) == 1
 
     @responses.activate

@@ -159,9 +159,8 @@ class TestDtrack:
         with pytest.raises(Exception):
             dtrack_client.update_integration(mock_config)
 
-        mock_http_client.logger.error.assert_called_with(
-            "An error occured while updating the integration config. Check API key permissions or enable the integration manually"
-        )
+        mock_http_client.logger.error.assert_not_called()
+        mock_http_client.logger.debug.assert_called_once()
 
     def test_get_project_uuid_success(self, dtrack_client, mock_http_client, sample_project):
         """Test get_project_uuid successful retrieval."""

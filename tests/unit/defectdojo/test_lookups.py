@@ -274,6 +274,15 @@ class TestHelpers:
 
 
 class TestProducts:
+    def test_get_failure_logs_without_exception_info(self, mock_http_client):
+        mock_http_client.request.side_effect = RuntimeError("request failed")
+
+        with pytest.raises(RuntimeError):
+            Products(mock_http_client).get(Product("Juice Shop", 1))
+
+        mock_http_client.logger.error.assert_not_called()
+        mock_http_client.logger.debug.assert_called_once()
+
     @pytest.mark.parametrize(
         "results",
         [
@@ -326,6 +335,9 @@ class TestProducts:
 
         with pytest.raises(DefectDojoApiError):
             Products(mock_http_client).create(Product("Juice Shop", 1))
+
+        mock_http_client.logger.error.assert_not_called()
+        mock_http_client.logger.debug.assert_called_once()
 
 
 def fuzzy_then_exact(key, wanted, decoy):

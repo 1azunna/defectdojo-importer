@@ -19,9 +19,8 @@ class Products:
                 self.client, self.endpoint, params={"name_exact": product.name}
             )
         except Exception as err:
-            self.logger.error(
+            self.logger.debug(
                 f"An error occured while getting product for name {product.name}.",
-                exc_info=True,
             )
             raise err
         result = select_exact(results, {"name": product.name}, self.logger, "product")
@@ -39,10 +38,7 @@ class Products:
             product_data = json.loads(response)
             product_id = product_data["id"]
         except Exception as err:
-            self.logger.error(
-                f"An error occured while creating product for name {product.name}.",
-                exc_info=True,
-            )
+            self.logger.debug("Failed to create product for name %s.", product.name)
             raise DefectDojoApiError(
                 f"Failed to create product '{product.name}': unexpected API response."
             ) from err

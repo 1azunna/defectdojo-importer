@@ -1,6 +1,8 @@
 import re
 import responses
 import json
+import logging
+import pytest
 import config
 from unittest.mock import patch
 from importer.execute import main
@@ -15,6 +17,45 @@ dtrack_args = ["integration", "dtrack", "-v"]
 
 @patch("sys.argv", ["defectdojo-importer"] + dtrack_args)
 class TestDtrackIntegration:
+
+    @responses.activate
+    def test_failed_enable_logs_one_error(self, mock_env, caplog):
+        with patch.object(config, "env", mock_env), patch(
+            "sys.argv", ["defectdojo-importer", "integration", "dtrack"]
+        ):
+            record = json.dumps({"count": 1, "results": [{"id": 1, "name": "x"}]})
+            responses.add(responses.GET, mock_url, body=record)
+            responses.add(responses.POST, mock_url, body=json.dumps({"id": 1}))
+            disabled = json.dumps(
+                [
+                    {
+                        "groupName": "integrations",
+                        "propertyName": "defectdojo.enabled",
+                        "propertyValue": "false",
+                    }
+                ]
+            )
+            responses.add(
+                responses.GET,
+                dtrack_url + "/api/v1/configProperty",
+                body=disabled,
+            )
+            responses.add(
+                responses.POST,
+                dtrack_url + "/api/v1/configProperty/aggregate",
+                status=401,
+            )
+
+            with caplog.at_level(logging.ERROR, logger="defectdojo_importer"):
+                with pytest.raises(SystemExit):
+                    main()
+
+        errors = [
+            log_record
+            for log_record in caplog.records
+            if log_record.levelno == logging.ERROR
+        ]
+        assert len(errors) == 1
 
     @responses.activate
     def test_dtrack_with_existing_integration(self, mock_env):

@@ -36,6 +36,7 @@ class Config:
     dtrack_reactivate: bool
     active: bool | None = None
     verified: bool | None = None
+    server_side_context: bool = False
 
     def to_dict(self):
         result = {}

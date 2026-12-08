@@ -4,7 +4,13 @@ from arguments import main_parser
 from defectdojo import DefectDojo
 from http_client import HttpClient
 from models.exceptions import ConfigurationError
-from .findings import setup_product_engagement, setup_test, import_findings, integration_findings
+from .findings import (
+    setup_product_engagement,
+    setup_test,
+    import_findings,
+    import_findings_server_side,
+    integration_findings,
+)
 from .languages import import_languages
 from .validations import validate_config
 
@@ -13,6 +19,23 @@ logging.basicConfig(format="%(levelname)s - %(message)s")
 logger = logging.getLogger(LOGGER_NAME)
 logger.setLevel(logging.INFO)
 logger.propagate = True
+
+
+def use_server_side_context(config, parsed_args) -> bool:
+    """Server-side context applies to findings imports without a tool configuration only."""
+    if not getattr(config, "server_side_context", False):
+        return False
+    if (
+        parsed_args.sub_command != "integration"
+        and parsed_args.import_type == "findings"
+        and not config.tool_configuration_name
+    ):
+        return True
+    logger.warning(
+        "--server-side-context only applies to findings imports without a tool configuration; "
+        "resolving the product and engagement client-side for this run."
+    )
+    return False
 
 
 class Importer:
@@ -43,6 +66,9 @@ class Importer:
         try:
             client = HttpClient(config.api_url, ssl_verify=ssl_verify, logger=logger)
             defectdojo = DefectDojo(client, config.api_key)
+            if use_server_side_context(config, parsed_args):
+                import_findings_server_side(defectdojo, config, parsed_args.file)
+                return
             engagement_config = setup_product_engagement(defectdojo, config)
 
             if parsed_args.sub_command == "integration":

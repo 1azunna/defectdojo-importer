@@ -23,6 +23,75 @@ TOOL_CONFIGURATION_DEPRECATION_WARNING = (
     "This option still works for now."
 )
 
+# Matches the target_end the importer uses when it creates engagements client-side
+# (models.engagement.Engagement), so server-created engagements get the same end date.
+SERVER_SIDE_ENGAGEMENT_END_DATE = "2999-12-31"
+
+
+def server_side_ignored_settings(config: Config) -> list[str]:
+    """Return configured options that only apply when the importer creates the context itself."""
+    ignored = []
+    if config.critical_product:
+        ignored.append("--critical-product")
+    if config.product_platform:
+        ignored.append("--product-platform")
+    return ignored
+
+
+def validate_server_side_context(config: Config) -> None:
+    """Refuse settings that server-side context mode cannot honour."""
+    if config.reimport and config.reimport_condition != ReimportConditions.DEFAULT:
+        raise ConfigurationError(
+            f"--reimport-condition {config.reimport_condition.value} cannot be used with "
+            "--server-side-context: in this mode DefectDojo matches the test only by engagement "
+            "name, test title and scan type, so scans from different branches/commits/builds/PRs "
+            "would fold into one test and may close each other's findings. Put the branch/PR in "
+            "--engagement-name or --test-name and drop --reimport-condition, or turn the mode off."
+        )
+
+
+def import_findings_server_side(
+    defectdojo: DefectDojo, config: Config, filename: str | None
+) -> dict:
+    """Import findings letting DefectDojo resolve the context by name (auto_create_context).
+
+    No product type, product, engagement or test lookups happen client-side. The scan is sent
+    to reimport-scan with names only: DefectDojo reimports into the latest test in the named
+    engagement with the same test_title and scan_type, or, when there is none, creates the
+    product type, product, engagement and test (server-side, under its own locks) and imports.
+    This mirrors the client-side flow, which reimports into a matching test when one exists.
+    """
+    validate_server_side_context(config)
+    ignored = server_side_ignored_settings(config)
+    if ignored:
+        logger.warning(
+            "Server-side context mode: ignoring %s (DefectDojo creates the product type/product "
+            "with its own defaults and does not accept these settings on import).",
+            ", ".join(ignored),
+        )
+
+    files = utils.get_files(filename)
+    scan = Scan(
+        config.test_type_name,
+        config.product_name,
+        str(config.test_name),
+        None,
+        str(config.engagement_name),
+        product_type_name=config.product_type_name,
+        auto_create_context=True,
+        engagement_end_date=SERVER_SIDE_ENGAGEMENT_END_DATE,
+        push_to_jira=config.push_to_jira,
+        active=config.active,
+        verified=config.verified,
+        close_old_findings=config.close_old_findings,
+        minimum_severity=config.minimum_severity,
+        build_id=config.build_id,
+        commit_hash=config.commit_hash,
+        branch_tag=config.branch_tag,
+        source_code_management_uri=config.scm_uri,
+    )
+    return defectdojo.scans.reupload(scan, files)
+
 
 def setup_product_engagement(defectdojo: DefectDojo, config: Config) -> dict:
     """Setup and validate engagement, product, test type, and API scan configuration."""

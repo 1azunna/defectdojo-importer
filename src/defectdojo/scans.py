@@ -68,5 +68,11 @@ class Scans:
             "POST", endpoint, data=scan.to_dict(), files=files, headers=self.headers
         )
         data = self._parse_response(response, endpoint)
-        self._log_summary("Scan report re-imported successfully", data)
+        statistics = data.get("statistics")
+        # reimport-scan with auto_create_context creates a new test when none matches; the
+        # response then has no "before" statistics.
+        if isinstance(statistics, dict) and "after" in statistics and "before" not in statistics:
+            self._log_summary("Scan report imported successfully into a new test", data)
+        else:
+            self._log_summary("Scan report re-imported successfully", data)
         return data

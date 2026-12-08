@@ -95,6 +95,7 @@ def validate_config(args: Namespace) -> Config:
         dtrack_reactivate=get_bool(merged_config, "dtrack_reactivate"),
         active=parse_optional_bool(merged_config.get("active"), "active"),
         verified=parse_optional_bool(merged_config.get("verified"), "verified"),
+        server_side_context=get_bool(merged_config, "server_side_context"),
     )
 
     config_obj.test_name = config_obj.test_name or config_obj.test_type_name

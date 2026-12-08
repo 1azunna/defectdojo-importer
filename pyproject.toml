@@ -83,11 +83,11 @@ fail-under = 8.0
 disable = ["C0114", "R0903", "W0718"]
 source-roots = ["src"]
 ignore-paths = [".venv"]
-ignore-patterns = ["^tests/.*\\.py$", "test_.*\\.py$"]
+ignore-patterns = ["^tests/.*\\.py$"]
 
 [tool.autohooks.plugins.pylint]
 fail-under = 8.0
 disable = ["C0114", "R0903", "W0718"]
 source-roots = ["src"]
 ignore-paths = [".venv"]
-ignore-patterns = ["^tests/.*\\.py$", "test_.*\\.py$"]
+ignore-patterns = ["^tests/.*\\.py$"]

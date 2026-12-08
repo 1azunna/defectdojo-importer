@@ -274,6 +274,15 @@ class TestHelpers:
 
 
 class TestProducts:
+    def test_get_failure_logs_without_exception_info(self, mock_http_client):
+        mock_http_client.request.side_effect = RuntimeError("request failed")
+
+        with pytest.raises(RuntimeError):
+            Products(mock_http_client).get(Product("Juice Shop", 1))
+
+        mock_http_client.logger.error.assert_called_once()
+        assert "exc_info" not in mock_http_client.logger.error.call_args.kwargs
+
     @pytest.mark.parametrize(
         "results",
         [

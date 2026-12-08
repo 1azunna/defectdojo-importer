@@ -3,7 +3,6 @@ import json
 import pytest
 from unittest.mock import patch
 import responses
-from models.exceptions import InvalidScanType
 from importer.execute import main
 import config
 

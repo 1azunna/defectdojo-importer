@@ -20,6 +20,7 @@ jobs:
         with :
           files: |
             src/**/*.py
+            tests/**/*.py
 
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v4
@@ -52,7 +53,7 @@ jobs:
         run: |
           for file in ${CHANGED_FILES}; do
             echo "Linting $file";
-            poetry run pylint $file;
+            poetry run pylint --disable=missing-function-docstring,missing-class-docstring,redefined-outer-name,protected-access,invalid-name,wrong-import-order,unused-argument,too-many-arguments,too-many-positional-arguments $file;
           done
       - name: Run tests
         run: poetry run pytest

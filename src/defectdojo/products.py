@@ -21,7 +21,6 @@ class Products:
         except Exception as err:
             self.logger.error(
                 f"An error occured while getting product for name {product.name}.",
-                exc_info=True,
             )
             raise err
         result = select_exact(results, {"name": product.name}, self.logger, "product")
@@ -41,7 +40,6 @@ class Products:
         except Exception as err:
             self.logger.error(
                 f"An error occured while creating product for name {product.name}.",
-                exc_info=True,
             )
             raise DefectDojoApiError(
                 f"Failed to create product '{product.name}': unexpected API response."

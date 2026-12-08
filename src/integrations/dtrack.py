@@ -71,9 +71,7 @@ class Dtrack:
         try:
             self.client.request("POST", endpoint, data=json.dumps(payload))
         except Exception as err:
-            self.logger.error(
-                "An error occured while updating the integration config. Check API key permissions or enable the integration manually"
-            )
+            self.logger.debug("Failed to update the Dependency Track integration config.")
             raise err
         self.logger.info("Dependency Track integration has been enabled.")
         return True

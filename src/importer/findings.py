@@ -23,18 +23,72 @@ TOOL_CONFIGURATION_DEPRECATION_WARNING = (
     "This option still works for now."
 )
 
+# Matches the target_end the importer uses when it creates engagements client-side
+# (models.engagement.Engagement), so server-created engagements get the same end date.
+SERVER_SIDE_ENGAGEMENT_END_DATE = "2999-12-31"
+
+
+def server_side_ignored_settings(config: Config) -> list[str]:
+    """Return the configured options that only apply to client-side context creation."""
+    ignored = []
+    if config.critical_product:
+        ignored.append("--critical-product")
+    if config.product_platform:
+        ignored.append("--product-platform")
+    if config.reimport and config.reimport_condition != ReimportConditions.DEFAULT:
+        ignored.append("--reimport-condition")
+    return ignored
+
+
+def import_findings_server_side(
+    defectdojo: DefectDojo, config: Config, filename: str | None
+) -> dict:
+    """Import findings letting DefectDojo resolve the context by name (auto_create_context).
+
+    No product type, product, engagement or test lookups happen client-side. The scan is sent
+    to reimport-scan with names only: DefectDojo reimports into the latest test in the named
+    engagement with the same test_title and scan_type, or, when there is none, creates the
+    product type, product, engagement and test (server-side, under its own locks) and imports.
+    This mirrors the client-side flow, which reimports into a matching test when one exists.
+    """
+    ignored = server_side_ignored_settings(config)
+    if ignored:
+        logger.warning(
+            "Server-side context mode: ignoring %s (only applied when the importer creates "
+            "the product/engagement itself).",
+            ", ".join(ignored),
+        )
+
+    files = utils.get_files(filename)
+    scan = Scan(
+        config.test_type_name,
+        config.product_name,
+        str(config.test_name),
+        None,
+        str(config.engagement_name),
+        product_type_name=config.product_type_name,
+        auto_create_context=True,
+        engagement_end_date=SERVER_SIDE_ENGAGEMENT_END_DATE,
+        push_to_jira=config.push_to_jira,
+        active=config.active,
+        verified=config.verified,
+        close_old_findings=config.close_old_findings,
+        minimum_severity=config.minimum_severity,
+        build_id=config.build_id,
+        commit_hash=config.commit_hash,
+        branch_tag=config.branch_tag,
+        source_code_management_uri=config.scm_uri,
+    )
+    return defectdojo.scans.reupload(scan, files)
+
 
 def setup_product_engagement(defectdojo: DefectDojo, config: Config) -> dict:
     """Setup and validate engagement, product, test type, and API scan configuration."""
 
     # Get Product type and Product
-    product_type = ProductType(
-        config.product_type_name, critical_product=config.critical_product
-    )
+    product_type = ProductType(config.product_type_name, critical_product=config.critical_product)
     product_type_id = defectdojo.product_types.get_or_create(product_type)
-    product = Product(
-        config.product_name, product_type_id, platform=config.product_platform
-    )
+    product = Product(config.product_name, product_type_id, platform=config.product_platform)
     product_id = defectdojo.products.get_or_create(product)
 
     # Get Engagement
@@ -113,9 +167,7 @@ def import_findings(
     api_scan_configuration = None
     if config.tool_configuration_name:
         logger.warning(TOOL_CONFIGURATION_DEPRECATION_WARNING)
-        tool_configuration = defectdojo.tool_configurations.get(
-            config.tool_configuration_name
-        )
+        tool_configuration = defectdojo.tool_configurations.get(config.tool_configuration_name)
         if not tool_configuration:
             raise ConfigurationError(
                 f"Tool configuration '{config.tool_configuration_name}' not found."
@@ -123,19 +175,11 @@ def import_findings(
         api_scan = ApiScanConfig(
             engagement_config["product_id"],
             tool_configuration,
-            service_key_1=utils.get_service_keys(
-                str(config.tool_configuration_params), 0
-            ),
-            service_key_2=utils.get_service_keys(
-                str(config.tool_configuration_params), 1
-            ),
-            service_key_3=utils.get_service_keys(
-                str(config.tool_configuration_params), 2
-            ),
+            service_key_1=utils.get_service_keys(str(config.tool_configuration_params), 0),
+            service_key_2=utils.get_service_keys(str(config.tool_configuration_params), 1),
+            service_key_3=utils.get_service_keys(str(config.tool_configuration_params), 2),
         )
-        api_scan_configuration = (
-            defectdojo.product_api_scan_configuration.get_or_create(api_scan)
-        )
+        api_scan_configuration = defectdojo.product_api_scan_configuration.get_or_create(api_scan)
 
     scan = Scan(
         config.test_type_name,
@@ -162,9 +206,7 @@ def import_findings(
         defectdojo.scans.reupload(scan, files)
 
 
-def integration_findings(
-    client: HttpClient, config: Config, engagement_id: int, type: str
-):
+def integration_findings(client: HttpClient, config: Config, engagement_id: int, type: str):
     """Integrate external tool findings into defectdojo API."""
 
     match type:

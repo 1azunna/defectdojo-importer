@@ -9,7 +9,8 @@ class Scan:
     scan_type: str
     product_name: str
     test_title: str
-    engagement: int
+    # None in server-side context mode: DefectDojo resolves the engagement by name.
+    engagement: int | None
     engagement_name: str
     test: int | None = None
     push_to_jira: bool = False
@@ -26,6 +27,10 @@ class Scan:
     commit_hash: str | None = None
     branch_tag: str | None = None
     source_code_management_uri: str | None = None
+    # Server-side context mode only (omitted from the payload when None).
+    product_type_name: str | None = None
+    auto_create_context: bool | None = None
+    engagement_end_date: str | None = None
 
     def to_dict(self):
         result = {}

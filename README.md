@@ -22,7 +22,7 @@ Command Usage
 
 ```
 usage: defectdojo-importer [-h] [-f FILE] [-t {findings,languages}] [--api-url API_URL] [--api-key API_KEY] [--product-name PRODUCT_NAME]    
-                           [--product-type-name PRODUCT_TYPE_NAME] [--critical-product] [--product-platform PRODUCT_PLATFORM] [--engagement-name ENGAGEMENT_NAME]
+                           [--product-type-name PRODUCT_TYPE_NAME] [--critical-product] [--product-platform PRODUCT_PLATFORM] [--server-side-context] [--engagement-name ENGAGEMENT_NAME]
                            [--test-name TEST_NAME] [--test-type-name TEST_TYPE_NAME] [--static-tool] [--dynamic-tool] [--tool-configuration-name TOOL_CONFIGURATION_NAME] [--tool-configuration-params TOOL_CONFIGURATION_PARAMS] [--minimum-severity {Info,Low,Medium,High,Critical}]
                            [--push-to-jira] [--close-old-findings] [--reimport] [--reimport-condition {default,branch,commit,build,pull_request}] 
                            [--build-id BUILD_ID] [--commit-hash COMMIT_HASH] [--branch-tag BRANCH_TAG] [--scm-uri SCM_URI] [-v] [-i]
@@ -48,6 +48,9 @@ DefectDojo Configuration:
   --critical-product    Is product critical?
   --product-platform PRODUCT_PLATFORM
                         Product platform
+  --server-side-context
+                        Let DefectDojo resolve/create the product type, product and engagement by name
+                        (auto_create_context) instead of the importer. Findings imports only.
 
 Test Configuration:
   --engagement-name ENGAGEMENT_NAME
@@ -122,6 +125,49 @@ with a configuration error. The platform is set when the importer creates the pr
 - Boolean environment variables (e.g. `DD_DEBUG`, `DD_PUSH_TO_JIRA`, `DD_REIMPORT`) accept
   `true`/`false`, `1`/`0`, `yes`/`no`, `on`/`off` (case-insensitive). An empty value uses the default;
   any other value is rejected with a configuration error.
+
+### Server-side context mode
+
+By default the importer resolves the product type, product and engagement itself: it looks each one
+up by name and creates it when it is missing, then imports into the resulting ids. With
+`--server-side-context` / `DD_SERVER_SIDE_CONTEXT=true` (default `false`) it skips those lookups and
+lets DefectDojo do it instead.
+
+How it works (findings imports only):
+
+- No `product_types/`, `products/`, `engagements/`, `test_types/` or `tests/` requests are made.
+- The report is sent to `/api/v2/reimport-scan/` with `auto_create_context=true`, `product_type_name`,
+  `product_name`, `engagement_name`, `test_title`, `scan_type`, `engagement_end_date=2999-12-31`
+  (the same end date the importer uses for engagements it creates), the scan settings
+  (`minimum_severity`, `close_old_findings`, `push_to_jira`, `active`/`verified` when set, `tags`,
+  `scan_date`) and the CI metadata (`build_id`, `commit_hash`, `branch_tag`,
+  `source_code_management_uri`). No product, engagement or test id is sent.
+- `reimport-scan` is always used, whether or not `--reimport` is set. DefectDojo reimports into the
+  latest test in the named engagement with the same `test_title` and `scan_type`; when there is none it
+  creates whatever is missing (product type, product, engagement, test) and imports. This matches the
+  default client-side flow, which also reimports into a matching test when one exists.
+- The product, engagement and test ids are taken from the import response and logged in the summary.
+
+When to use it:
+
+- **DefectDojo Pro "Imports Follow Renames and Moves"**: the server maps an old product (asset) or
+  product type (organization) name to the renamed or moved asset. The client-side flow looks the old
+  name up itself, finds nothing, and creates a duplicate product; this mode lets the server resolve it.
+- **Concurrent pipelines**: DefectDojo creates the context under its own database locks, so parallel
+  jobs importing into a new product do not race each other.
+
+Limits:
+
+- Options that only apply when the importer creates the context itself are ignored, with a warning:
+  `--critical-product`, `--product-platform`, and `--reimport-condition` (DefectDojo matches the test by
+  engagement, title and scan type only, not by branch, commit, build or pull request, nor by the
+  `defectdojo-importer` tag). Engagements are created by DefectDojo with its own defaults (type `CI/CD`,
+  status `In Progress`, no build/commit/branch on the engagement itself).
+- Your API user needs the permissions DefectDojo requires for auto-creation (e.g. adding products to the
+  product type, or creating product types).
+- `--tool-configuration-name` (API scan configuration) needs a product id, so with a tool configuration
+  the importer falls back to the client-side flow for that run and logs a warning. The `languages`
+  import (`-t languages`) and the `integration` sub-command also keep the client-side flow.
 
 ### Import lines of code report
 

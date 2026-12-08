@@ -33,6 +33,15 @@ def main_parser():
         "--critical-product", action="store_true", help="Is product critical?"
     )
     dd_config_group.add_argument("--product-platform", type=str, help="Product platform")
+    dd_config_group.add_argument(
+        "--server-side-context",
+        action="store_true",
+        default=False,
+        help=(
+            "Let DefectDojo resolve/create the product type, product and engagement by name "
+            "(auto_create_context) instead of the importer. Findings imports only."
+        ),
+    )
 
     # Test Configuration Group for parent parser
     test_config_group = parent_parser.add_argument_group("Test Configuration")

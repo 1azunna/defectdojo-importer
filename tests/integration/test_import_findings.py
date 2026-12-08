@@ -1,5 +1,6 @@
 import re
 import json
+import logging
 import pytest
 from unittest.mock import patch
 import responses
@@ -58,6 +59,22 @@ api_scan_args = [
 
 @patch("sys.argv", ["defectdojo-importer"] + args)
 class TestImportFindingsFromFile:
+    @responses.activate
+    def test_product_lookup_failure_logs_one_error(self, mock_env, caplog):
+        with patch.object(config, "env", mock_env):
+            record = json.dumps(
+                {"count": 1, "results": [{"id": 1, "name": "Test Products"}]}
+            )
+            responses.add(responses.GET, dojo_url + "/api/v2/product_types/", body=record)
+            responses.add(responses.GET, dojo_url + "/api/v2/products/", status=401)
+
+            with caplog.at_level(logging.ERROR, logger="defectdojo_importer"):
+                with pytest.raises(SystemExit):
+                    main()
+
+        errors = [record for record in caplog.records if record.levelno == logging.ERROR]
+        assert len(errors) == 1
+
     @responses.activate
     def test_import_existing_test_findings(self, mock_env):
         with patch.object(config, "env", mock_env):

@@ -17,7 +17,7 @@ jobs:
       - name: Get changed files
         id: changed-files
         uses: tj-actions/changed-files@24d32ffd492484c1d75e0c0b894501ddb9d30d62
-        with :
+        with:
           files: |
             src/**/*.py
             tests/**/*.py
@@ -51,9 +51,17 @@ jobs:
         env:
           CHANGED_FILES: ${{ steps.changed-files.outputs.all_changed_files }}
         run: |
+          set -e
           for file in ${CHANGED_FILES}; do
             echo "Linting $file";
-            poetry run pylint --disable=missing-function-docstring,missing-class-docstring,redefined-outer-name,protected-access,invalid-name,wrong-import-order,unused-argument,too-many-arguments,too-many-positional-arguments $file;
+            case "$file" in
+              tests/*)
+                poetry run pylint --disable=missing-function-docstring,missing-class-docstring,redefined-outer-name,protected-access,invalid-name,wrong-import-order,unused-argument,too-many-arguments,too-many-positional-arguments "$file";
+                ;;
+              *)
+                poetry run pylint "$file";
+                ;;
+            esac
           done
       - name: Run tests
         run: poetry run pytest

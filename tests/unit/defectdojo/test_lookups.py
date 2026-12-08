@@ -280,8 +280,8 @@ class TestProducts:
         with pytest.raises(RuntimeError):
             Products(mock_http_client).get(Product("Juice Shop", 1))
 
-        mock_http_client.logger.error.assert_called_once()
-        assert "exc_info" not in mock_http_client.logger.error.call_args.kwargs
+        mock_http_client.logger.error.assert_not_called()
+        mock_http_client.logger.debug.assert_called_once()
 
     @pytest.mark.parametrize(
         "results",
@@ -335,6 +335,9 @@ class TestProducts:
 
         with pytest.raises(DefectDojoApiError):
             Products(mock_http_client).create(Product("Juice Shop", 1))
+
+        mock_http_client.logger.error.assert_not_called()
+        mock_http_client.logger.debug.assert_called_once()
 
 
 def fuzzy_then_exact(key, wanted, decoy):
